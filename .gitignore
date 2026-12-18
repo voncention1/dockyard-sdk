@@ -1,0 +1,70 @@
+# =========================
+# Build artifacts (CMake)
+# =========================
+build/
+cmake-build-*/
+cmake-build-*/
+out/
+
+# CMake generated files
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile
+compile_commands.json
+
+# =========================
+# Compiled binaries
+# =========================
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+
+# Executables
+
+# =========================
+# Clang / LLVM
+# =========================
+*.pch
+*.gch
+*.pcm
+*.profraw
+*.profdata
+
+
+# VS Code
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+# =========================
+# Nix
+# =========================
+.direnv/
+result
+result-*
+
+# =========================
+# OS generated files
+# =========================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# =========================
+# Logs and temporary files
+# =========================
+*.log
+*.tmp
+*.swp
+*.swo
+*~

@@ -1,0 +1,53 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(container-dockyard-sdk 
+    LANGUAGES CXX C
+    VERSION 1.0
+)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 17)
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(CDY_SDK_IS_TOP_LEVEL_DEFAULT ON)
+else()
+    set(CDY_SDK_IS_TOP_LEVEL_DEFAULT OFF)
+endif()
+
+option(CDY_SDK_IS_TOP_LEVEL "Whether Dockyard itself were actively developed" ${CDY_SDK_IS_TOP_LEVEL_DEFAULT})
+option(CDY_SDK_BUILD_EXAMPLE "Whether to build main.cpp" ${CDY_SDK_IS_TOP_LEVEL_DEFAULT})
+
+if(CDY_SDK_IS_TOP_LEVEL)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompileFlags.cmake")
+    include(cmake/CompileFlags.cmake)
+endif()
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StandardProjectSettings.cmake")
+    include(cmake/StandardProjectSettings.cmake)
+endif()
+
+add_subdirectory(dependencies/)
+
+add_library(${PROJECT_NAME})
+target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+set(
+    SOURCES
+        src/wrappers/curl.cc
+)
+target_sources(${PROJECT_NAME} PRIVATE ${SOURCES})
+
+if(CDY_SDK_IS_TOP_LEVEL)
+    SERVER_OPTIMIZE(${PROJECT_NAME} PRIVATE)
+endif()
+
+
+
+if(CDY_SDK_BUILD_EXAMPLE)
+    add_executable(example-main src/main.cc)
+    target_link_libraries(example-main PRIVATE ${PROJECT_NAME})
+endif()
