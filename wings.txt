@@ -1,0 +1,140 @@
+WINGS (PTERODACTYL) - DOCKER ENGINE API ENDPOINT MAP
+====================================================
+Source: wings_tar.gz (Go client: github.com/moby/moby/client v0.6.4, api v1.57.1)
+
+NOTE ON VERSION: "Docker API 6.0.0.0" could not be matched to a known library.
+The HTTP endpoints below are the Engine API contract and are the same for any
+client. The ".NET equivalent" column assumes Docker.DotNet (client.Containers,
+client.Networks, client.Images, client.System) and is a best guess - verify
+the exact method names and parameter types against your installed package.
+All requests may be prefixed with /v<version> (e.g. /v1.45/containers/...).
+
+------------------------------------------------------------------------
+1. ENDPOINT SUMMARY
+------------------------------------------------------------------------
+Go SDK call            HTTP endpoint                    .NET equivalent (assumed)
+---------------------  -------------------------------  -------------------------------
+ContainerCreate        POST   /containers/create        Containers.CreateContainerAsync
+ContainerStart         POST   /containers/{id}/start    Containers.StartContainerAsync
+ContainerStop          POST   /containers/{id}/stop     Containers.StopContainerAsync
+ContainerKill          POST   /containers/{id}/kill     Containers.KillContainerAsync
+ContainerRemove        DELETE /containers/{id}          Containers.RemoveContainerAsync
+ContainerInspect       GET    /containers/{id}/json     Containers.InspectContainerAsync
+ContainerAttach        POST   /containers/{id}/attach   Containers.AttachContainerAsync
+ContainerLogs          GET    /containers/{id}/logs     Containers.GetContainerLogsAsync
+ContainerStats         GET    /containers/{id}/stats    Containers.GetContainerStatsAsync
+ContainerUpdate        POST   /containers/{id}/update   Containers.UpdateContainerAsync
+ContainerWait          POST   /containers/{id}/wait     Containers.WaitContainerAsync
+NetworkInspect         GET    /networks/{id}            Networks.InspectNetworkAsync
+NetworkCreate          POST   /networks/create          Networks.CreateNetworkAsync
+ImagePull              POST   /images/create            Images.CreateImageAsync
+ImageList              GET    /images/json              Images.ListImagesAsync
+ServerVersion          GET    /version                  System.GetVersionAsync
+Info                   GET    /info                     System.GetSystemInfoAsync
+
+------------------------------------------------------------------------
+2. KEY PARAMETERS WINGS SENDS
+------------------------------------------------------------------------
+POST /containers/create (server container)
+  name=<server uuid>
+  Config: Hostname, Domainname, User (uid:gid or rootless uid:gid), Tty=true,
+          OpenStdin=true, AttachStdin/Stdout/Stderr=true, ExposedPorts, Env,
+          Labels {Service=Pterodactyl, ContainerType=server_process, + custom}
+  HostConfig: PortBindings, Mounts (bind), Tmpfs {/tmp: rw,exec,nosuid,size=NM},
+          Resources, DNS, LogConfig (local, max-size 5m, max-file 1,
+          non-blocking), SecurityOpt [no-new-privileges], ReadonlyRootfs=true,
+          CapDrop [setpcap mknod audit_write net_raw dac_override fowner fsetid
+          net_bind_service sys_chroot setfcap], NetworkMode, UsernsMode
+
+POST /containers/create (installer container)
+  name=<server uuid>_installer
+  Config: Hostname=installer, Cmd [entrypoint, /mnt/install/install.sh], Tty,
+          OpenStdin, Labels {ContainerType=server_installer}
+  HostConfig: Mounts (/mnt/server rw, /mnt/install ro), Tmpfs /tmp,
+          Resources (higher of installer limits and server limits), DNS,
+          LogConfig, NetworkMode, UsernsMode, SecurityOpt [no-new-privileges],
+          CapDrop [setpcap mknod audit_write net_raw sys_chroot]
+
+Resources object (container.Resources) - used in create and update
+  Memory, MemoryReservation, MemorySwap, OomKillDisable, PidsLimit,
+  BlkioWeight (only if cgroup supports it), CPUQuota, CPUPeriod, CPUShares
+  (only when CPU limit > 0), CpusetCpus (only when threads are set)
+
+POST /containers/{id}/stop       timeout=-1 (wait indefinitely, no forced kill)
+POST /containers/{id}/kill       signal=SIGKILL|SIGTERM|SIGINT|SIGABRT
+DELETE /containers/{id}          v=true (volumes); force=true on Destroy and
+                                 installer removal; not forced on pre-boot remove
+POST /containers/{id}/attach     stream=1 stdin=1 stdout=1 stderr=1 (hijacked)
+GET  /containers/{id}/logs       stdout=1 stderr=1 tail=<n>  |  follow=1 (installer)
+GET  /containers/{id}/stats      stream=true
+POST /containers/{id}/wait       condition=not-running
+POST /networks/create            Driver, EnableIPv6, Internal, IPAM.Config,
+                                 Options (com.docker.network.bridge.*, MTU)
+POST /images/create              fromImage=<image> ; X-Registry-Auth header
+                                 (base64 JSON) when a registry matches
+
+------------------------------------------------------------------------
+3. LIFECYCLE FLOWS
+------------------------------------------------------------------------
+START   inspect -> (if running: attach, done)
+        -> truncate json log file -> DELETE container -> inspect (exists?)
+        -> pull image (/images/create, fallback to /images/json)
+        -> [forced IP: network inspect/create] -> create
+        -> attach (BEFORE start) -> start -> write cgroup cpu burst
+        -> stats stream (resource polling in background)
+STOP    signal type : inspect -> kill
+        command type: write command to attached stdin
+        fallback    : POST stop (timeout -1)
+        WaitForStop : stop, then wait(not-running); on timeout -> kill SIGKILL
+UPDATE  inspect -> clear cpu burst -> POST update -> re-apply cpu burst
+INSTALL pull (list fallback) -> DELETE old installer -> create -> start
+        -> logs(follow) + wait(not-running) -> logs(no follow) -> DELETE
+BOOT    network inspect (create if NotFound) -> read driver from response
+DIAG    GET /version + GET /info
+
+------------------------------------------------------------------------
+4. CALL SITES IN THE SOURCE (auto-generated, file:line)
+------------------------------------------------------------------------
+cmd/diagnostics.go:222  dockerVersion, err := cli.ServerVersion(context.Background(), client.ServerVersionOptions{})
+cmd/diagnostics.go:226  dockerInfo, err := cli.Info(context.Background(), client.InfoOptions{})
+environment/docker.go:42  inspect, err := cli.NetworkInspect(ctx, nw.Name, client.NetworkInspectOptions{})
+environment/docker.go:52  inspect, err = cli.NetworkInspect(ctx, nw.Name, client.NetworkInspectOptions{})
+environment/docker.go:112  _, err := cli.NetworkCreate(ctx, nw.Name, client.NetworkCreateOptions{
+environment/docker/api.go:13  res, err := e.client.ContainerInspect(ctx, e.Id, client.ContainerInspectOptions{})
+environment/docker/cgroup_burst.go:111  res, err := cli.ContainerInspect(ctx, containerID, client.ContainerInspectOptions{})
+environment/docker/container.go:52  st, err := e.client.ContainerAttach(ctx, e.Id, opts)
+environment/docker/container.go:189  if _, err := e.client.ContainerUpdate(ctx, e.Id, client.ContainerUpdateOptions{
+environment/docker/container.go:271  if _, err := e.client.NetworkInspect(ctx, networkName, client.NetworkInspectOptions{}); err != nil {
+environment/docker/container.go:277  if _, err := e.client.NetworkCreate(ctx, networkName, client.NetworkCreateOptions{
+environment/docker/container.go:330  if _, err := e.client.ContainerCreate(ctx, client.ContainerCreateOptions{
+environment/docker/container.go:347  _, err := e.client.ContainerRemove(context.Background(), e.Id, client.ContainerRemoveOptions{
+environment/docker/container.go:472  r, err := e.client.ContainerLogs(context.Background(), e.Id, client.ContainerLogsOptions{
+environment/docker/container.go:531  out, err := e.client.ImagePull(ctx, img, imagePullOptions)
+environment/docker/container.go:533  images, ierr := e.client.ImageList(ctx, client.ImageListOptions{})
+environment/docker/power.go:30  if _, err := e.client.ContainerRemove(ctx, e.Id, client.ContainerRemoveOptions{RemoveVolumes: true}); err != nil {
+environment/docker/power.go:126  if _, err := e.client.ContainerStart(actx, e.Id, client.ContainerStartOptions{}); err != nil {
+environment/docker/power.go:198  if _, err := e.client.ContainerStop(ctx, e.Id, client.ContainerStopOptions{Timeout: &timeout}); err != nil {
+environment/docker/power.go:256  wait := e.client.ContainerWait(tctx, e.Id, client.ContainerWaitOptions{
+environment/docker/power.go:312  if _, err := e.client.ContainerKill(ctx, e.Id, client.ContainerKillOptions{Signal: signal}); err != nil && !cerrdefs.IsNotFound(err) {
+environment/docker/stats.go:45  stats, err := e.client.ContainerStats(ctx, e.Id, client.ContainerStatsOptions{Stream: true})
+server/install.go:245  _, err := ip.client.ContainerRemove(ctx, ip.Server.ID()+"_installer", client.ContainerRemoveOptions{
+server/install.go:335  r, err := ip.client.ImagePull(ip.Server.Context(), ip.Script.ContainerImage, imagePullOptions)
+server/install.go:337  images, ierr := ip.client.ImageList(ip.Server.Context(), client.ImageListOptions{})
+server/install.go:413  reader, err := ip.client.ContainerLogs(ip.Server.Context(), containerId, client.ContainerLogsOptions{
+server/install.go:557  r, err := ip.client.ContainerCreate(ctx, client.ContainerCreateOptions{
+server/install.go:567  if _, err := ip.client.ContainerStart(ctx, r.ID, client.ContainerStartOptions{}); err != nil {
+server/install.go:585  wait := ip.client.ContainerWait(ctx, r.ID, client.ContainerWaitOptions{
+server/install.go:607  reader, err := ip.client.ContainerLogs(ctx, id, opts)
+system/system.go:130  dockerVersion, err := c.ServerVersion(ctx, client.ServerVersionOptions{})
+system/system.go:135  dockerInfo, err := c.Info(ctx, client.InfoOptions{})
+
+------------------------------------------------------------------------
+5. NON-API DOCKER INTERACTIONS
+------------------------------------------------------------------------
+cmd/diagnostics.go       shells out to `docker ps` (CLI, not the API)
+environment/docker/cgroup_burst.go
+                         writes cpu.max.burst / cpu.cfs_burst_us directly into
+                         cgroupfs using the PID from container inspect
+docker-compose.example.yml
+                         mounts /var/run/docker.sock and
+                         /var/lib/docker/containers/ into the Wings container

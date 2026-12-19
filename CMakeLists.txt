@@ -17,6 +17,7 @@ endif()
 
 option(CDY_SDK_IS_TOP_LEVEL "Whether Dockyard itself were actively developed" ${CDY_SDK_IS_TOP_LEVEL_DEFAULT})
 option(CDY_SDK_BUILD_EXAMPLE "Whether to build main.cpp" ${CDY_SDK_IS_TOP_LEVEL_DEFAULT})
+option(CDY_WITH_TESTS "Build and run tests" ${CDY_SDK_IS_TOP_LEVEL_DEFAULT})
 
 if(CDY_SDK_IS_TOP_LEVEL)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -37,16 +38,50 @@ target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/in
 
 set(
     SOURCES
-        src/wrappers/curl.cc
+        src/wrappers/curl/curl.cc
+        src/wrappers/curl/curl_http_usocket.cc
+        src/wrappers/curl/curl_headers.cc
 )
 target_sources(${PROJECT_NAME} PRIVATE ${SOURCES})
+
+target_link_libraries(container-dockyard-sdk
+    PUBLIC
+        CURL::libcurl
+        yyjson::yyjson
+)
 
 if(CDY_SDK_IS_TOP_LEVEL)
     SERVER_OPTIMIZE(${PROJECT_NAME} PRIVATE)
 endif()
+# ---- Tests ----
+include(CTest)
 
+if(BUILD_TESTING AND CDY_WITH_TESTS)
 
+    file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cc"
+    )
 
+    add_executable(cdy_tests ${TEST_SOURCES})
+
+    target_link_libraries(cdy_tests PRIVATE
+        container-dockyard-sdk
+        GTest::gtest_main
+    )
+
+    include(GoogleTest)
+    gtest_discover_tests(cdy_tests)
+
+    SERVER_OPTIMIZE(cdy_tests PRIVATE)
+    add_custom_target(check
+        COMMAND ${CMAKE_CTEST_COMMAND} -C $<CONFIG> --output-on-failure
+        DEPENDS cdy_tests
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+        USES_TERMINAL
+    )
+endif()
+
+# ---- Examples ----
 if(CDY_SDK_BUILD_EXAMPLE)
     add_executable(example-main src/main.cc)
     target_link_libraries(example-main PRIVATE ${PROJECT_NAME})

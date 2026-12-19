@@ -30,7 +30,8 @@ set(BUILD_SHARED_LIBS OFF)
 
 # -- libcurl --
 set(BUILD_CURL_EXE      OFF CACHE BOOL "" FORCE)
-set(BUILD_TESTING       OFF CACHE BOOL "" FORCE)
+set(_dependencies_saved_build_testing "${BUILD_TESTING}")
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(CURL_USE_LIBPSL     OFF CACHE BOOL "" FORCE)
 set(CURL_USE_OPENSSL    ON  CACHE BOOL "" FORCE)
 set(CURL_DISABLE_LDAP   ON  CACHE BOOL "" FORCE)
@@ -57,10 +58,34 @@ FetchContent_Declare(
   FIND_PACKAGE_ARGS NAMES yyjson CONFIG ${_dependencies_required}
 )
 
+# -- GoogleTest --
+
+if(CDY_WITH_TESTS)
+  set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+  set(BUILD_GMOCK    OFF CACHE BOOL "" FORCE)
+
+  FetchContent_Declare(
+    googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG        v1.15.2
+    GIT_SHALLOW    TRUE
+    FIND_PACKAGE_ARGS NAMES GTest CONFIG ${_dependencies_required}
+  )
+
+endif()
+
 # -- go! ---
-FetchContent_MakeAvailable(curl yyjson)
+if(CDY_WITH_TESTS)
+  FetchContent_MakeAvailable(curl yyjson googletest)
+else()
+  FetchContent_MakeAvailable(curl yyjson)
+endif()
 
 set(BUILD_SHARED_LIBS "${_dependencies_saved_shared}")
+
+if(DEFINED _dependencies_saved_build_testing)
+  set(BUILD_TESTING "${_dependencies_saved_build_testing}" CACHE BOOL "" FORCE)
+endif()
 
 # -- normalise target names & report --
 if(NOT TARGET CURL::libcurl)
@@ -75,17 +100,40 @@ if(NOT TARGET yyjson::yyjson)
   endif()
 endif()
 
-foreach(_t CURL::libcurl yyjson::yyjson)
+set(_required_targets
+  CURL::libcurl
+  yyjson::yyjson
+)
+
+if(CDY_WITH_TESTS)
+  list(APPEND _required_targets
+    GTest::gtest
+    GTest::gtest_main
+  )
+endif()
+
+foreach(_t IN LISTS _required_targets)
   if(NOT TARGET ${_t})
     message(FATAL_ERROR "Dependencies.cmake: target ${_t} is still missing")
   endif()
 endforeach()
 
-foreach(_dep curl yyjson)
-  string(TOLOWER "${_dep}" _lower)
-  if(${_lower}_POPULATED)
-    message(STATUS "Dependencies: ${_dep} -> fetched from source")
-  else()
-    message(STATUS "Dependencies: ${_dep} -> found on system")
-  endif()
-endforeach()
+if(CDY_WITH_TESTS)
+  foreach(_dep curl yyjson googletest)
+    string(TOLOWER "${_dep}" _lower)
+    if(${_lower}_POPULATED)
+      message(STATUS "Dependencies: ${_dep} -> fetched from source")
+    else()
+      message(STATUS "Dependencies: ${_dep} -> found on system")
+    endif()
+  endforeach()
+else()
+  foreach(_dep curl yyjson)
+    string(TOLOWER "${_dep}" _lower)
+    if(${_lower}_POPULATED)
+      message(STATUS "Dependencies: ${_dep} -> fetched from source")
+    else()
+      message(STATUS "Dependencies: ${_dep} -> found on system")
+    endif()
+  endforeach()
+endif()
