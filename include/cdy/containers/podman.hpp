@@ -3,19 +3,20 @@
 #include <variant>
 #include <cdy/wrappers/curl/curl_http_usocket.hpp>
 
-#include "types/podman_types.hpp"
+#include "types/containers_types.hpp"
 #include <cdy/strings/zstring_view.hpp>
 
 namespace CDY::container_api {
   using request_id = wrapper::request_id;
   using response_type = std::variant<
-    types::ApiVersionResponse,
-    types::ApiImagesExist,
-    types::ApiStartContainerResponse,
-    types::ApiContainerCreateResponse,
-    types::ApiContainerStoppedResponse,
-    types::ApiContainerRemovedResponse,
-    types::ApiContainerExistsResponse
+    types::podman::LibpodVersion,
+    types::podman::ImageExistsLibpod,
+    types::podman::ContainerStart_Response,
+    types::podman::ContainerCreateLibpod_Response,
+    types::podman::ContainerStop_Resposne,
+    types::podman::ContainerDeleteLibpod_Response,
+    types::podman::ContainerExistsLibpod,
+    types::podman::SystemPing_Headers
   >;
   using http_response_raw = wrapper::http_response_raw;
 
@@ -52,12 +53,13 @@ namespace CDY::container_api {
 
     // Queueing operations only
     std::optional<const char *> version() noexcept;
-    std::optional<const char *> containers_create(zstring_view name, types::ApiCreateContainerConfig &&) noexcept;
+    std::optional<const char *> _ping() noexcept;
+    std::optional<const char *> containers_create(zstring_view name, types::podman::ContainerCreateLibpod_Request &&) noexcept;
     
     // Container lifetime
     std::optional<const char*> containers_start(zstring_view name, zstring_view detach_keys="ctrl-p,ctrl-q") noexcept;
-    std::optional<const char*> containers_stop(zstring_view name, std::optional<types::ApiStopContainerConfig>&&=std::nullopt) noexcept;
-    std::optional<const char*> containers_remove(zstring_view name, std::optional<types::ApiRemoveContainerConfig>&&=std::nullopt) noexcept;
+    std::optional<const char*> containers_stop(zstring_view name, std::optional<types::podman::StopContainerConfig>&&=std::nullopt) noexcept;
+    std::optional<const char*> containers_remove(zstring_view name, std::optional<types::podman::RemoveContainerConfig>&&=std::nullopt) noexcept;
 
     // Containers existence
     std::optional<const char*> containers_exists(zstring_view name) noexcept;
@@ -80,11 +82,19 @@ namespace CDY::container_api {
         static constexpr zstring_view containers = "/containers";
     
         static constexpr auto canonical_containers_path =
-            join_zstr<HOST.size() + VERSION.size() + containers.size()>({
-                HOST, VERSION, containers
+            join_zstr<BASE_URL_STR.size() + containers.size()>({
+                BASE_URL_STR, "/containers"
             });
           
         return array_as_zsv(canonical_containers_path);
+    }
+    [[nodiscard]] static inline std::vector<std::byte> content_type() noexcept {
+      static std::vector<std::byte> header = strings::str_to_bytes("Content-Type: application/json");
+      return header;
+    }
+    [[nodiscard]] static inline std::vector<std::byte> accept_type() noexcept {
+      static std::vector<std::byte> header = strings::str_to_bytes("Accept: application/json");
+      return header;
     }
   private:
     wrapper::curl_usocket requests{};

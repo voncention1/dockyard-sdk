@@ -15,9 +15,9 @@ using namespace CDY::utils;
           {
             .headers = {
                 {
-                    .header = strings::str_to_bytes("Content-Type: application/json")
+                    .header = content_type()
                 }, {
-                    .header = strings::str_to_bytes("Accept: application/json")
+                    .header = accept_type()
                 }
             },
               .method = http_method::GET,
@@ -30,12 +30,37 @@ using namespace CDY::utils;
 
         return std::nullopt;
     }
-    std::optional<const char *> Podman::containers_create(zstring_view name, types::ApiCreateContainerConfig &&conf) noexcept {
+    std::optional<const char *> Podman::_ping() noexcept {
+        static constexpr zstring_view VERSION_URL_PATH = "/_ping";
+        static constexpr auto CANONICAL_URL_VERSION = join_zstr<BASE_URL_STR.size() + VERSION_URL_PATH.size()>(
+            {BASE_URL_STR, VERSION_URL_PATH}
+        );
+        auto request_added = requests.add_request(path, array_as_zsv(CANONICAL_URL_VERSION),
+          {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+              .method = http_method::GET,
+          });
+        if (!request_added) {
+          return request_added.error();
+        }
+
+        request_book.push_back({*request_added, types::ApiType::Ping});
+
+        return std::nullopt;
+    }
+
+    std::optional<const char *> Podman::containers_create(zstring_view name, types::podman::ContainerCreateLibpod_Request &&conf) noexcept {
         static constexpr zstring_view CREATE_CONTAINER_URL_PATH = "/create";
         static constexpr auto CANONICAL_URL_CREATE = join_zstr<container_path().size() + CREATE_CONTAINER_URL_PATH.size()>(
             { container_path(), CREATE_CONTAINER_URL_PATH }
         );
-        auto get_result_dump = json_dump_sparse<types::ApiCreateContainerConfig>(std::move(conf));
+        auto get_result_dump = json_dump_sparse<types::podman::ContainerCreateLibpod_Request>(std::move(conf));
         if(!get_result_dump) {
             return get_result_dump.error().msg;
         }
@@ -43,9 +68,9 @@ using namespace CDY::utils;
         auto request_added = requests.add_request(path, create_container, {
             .headers = {
                 {
-                    .header = strings::str_to_bytes("Content-Type: application/json")
+                    .header = content_type()
                 }, {
-                    .header = strings::str_to_bytes("Accept: application/json")
+                    .header = accept_type()
                 }
             },
             .body = strings::str_to_bytes(std::move(*get_result_dump)),
@@ -73,9 +98,9 @@ using namespace CDY::utils;
         auto request_added = requests.add_request(path, start_container, {
             .headers = {
                 {
-                    .header = strings::str_to_bytes("Content-Type: application/json")
+                    .header = content_type()
                 }, {
-                    .header = strings::str_to_bytes("Accept: application/json")
+                    .header = accept_type()
                 }
             },
             .method = http_method::POST
@@ -91,29 +116,25 @@ using namespace CDY::utils;
         return std::nullopt;
     }
 
-    std::optional<const char*> Podman::containers_stop(zstring_view name, std::optional<types::ApiStopContainerConfig>&& conf) noexcept {
+    std::optional<const char*> Podman::containers_stop(zstring_view name, std::optional<types::podman::StopContainerConfig>&& conf) noexcept {
         std::string stop_container = std::format(
             "{}/{}/stop",
             container_path(),
             name
         );
-        std::optional<types::ApiStopContainerConfig> opt = std::move(conf);
+        std::optional<types::podman::StopContainerConfig> opt = std::move(conf);
 
         if(opt) {
-            if(opt->timeout) {
-                auto get_timeout = *opt->timeout;
-                stop_container += std::format("?t={}&ignore={}", get_timeout, opt->ignore);
-            } else {
-                stop_container += std::format("?ignore={}", opt->ignore);
-            }
+            auto get_timeout = opt->timeout;
+            stop_container += std::format("?timeout={}&ignore={}", get_timeout, opt->ignore);
         }
 
         auto request_added = requests.add_request(path, stop_container, {
             .headers = {
                 {
-                    .header = strings::str_to_bytes("Content-Type: application/json")
+                    .header = content_type()
                 }, {
-                    .header = strings::str_to_bytes("Accept: application/json")
+                    .header = accept_type()
                 }
             },
             .method = http_method::POST
@@ -137,9 +158,9 @@ using namespace CDY::utils;
         auto request_added = requests.add_request(path, exist_container, {
             .headers = {
                 {
-                    .header = strings::str_to_bytes("Content-Type: application/json")
+                    .header = content_type()
                 }, {
-                    .header = strings::str_to_bytes("Accept: application/json")
+                    .header = accept_type()
                 }
             },
             .method = http_method::GET
@@ -155,35 +176,31 @@ using namespace CDY::utils;
         return std::nullopt;
     }
 
-    std::optional<const char*> Podman::containers_remove(zstring_view name, std::optional<types::ApiRemoveContainerConfig>&& conf) noexcept {
+    std::optional<const char*> Podman::containers_remove(zstring_view name, std::optional<types::podman::RemoveContainerConfig>&& conf) noexcept {
         std::string remove_container = std::format(
             "{}/{}",
             container_path(),
             name
         );
-        std::optional<types::ApiRemoveContainerConfig> opt = std::move(conf);
+        std::optional<types::podman::RemoveContainerConfig> opt = std::move(conf);
 
         if (opt) {
             remove_container += std::format(
-                "?{}force={}&v={}&link={}&ignore={}&depend={}&volumes={}",
-                opt->timeout
-                    ? std::format("timeout={}&", *opt->timeout)
-                    : "",
-                opt->force,
-                opt->associated_volumes,
-                opt->link,
-                opt->ignore,
-                opt->depend,
-                opt->anonymous_volumes
+                "?timeout={}&force={}&v={}&depend={}&ignore={}",
+                opt->timeout,
+                opt->has_force(),
+                opt->has_delete_volumes(),
+                opt->has_depend(),
+                opt->has_ignore()
             );
         }
 
         auto request_added = requests.add_request(path, remove_container, {
             .headers = {
                 {
-                    .header = strings::str_to_bytes("Content-Type: application/json")
+                    .header = content_type()
                 }, {
-                    .header = strings::str_to_bytes("Accept: application/json")
+                    .header = accept_type()
                 }
             },
             .method = http_method::DELETE
@@ -207,9 +224,9 @@ using namespace CDY::utils;
         auto request_added = requests.add_request(path, image_exist_path, {
             .headers = {
                 {
-                    .header = strings::str_to_bytes("Content-Type: application/json")
+                    .header = content_type()
                 }, {
-                    .header = strings::str_to_bytes("Accept: application/json")
+                    .header = accept_type()
                 }
             },
             .method = http_method::GET

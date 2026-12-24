@@ -6,7 +6,7 @@
 #include <vector>
 
 #include <cdy/strings/zstring_view.hpp>
-#include <cdy/strings/str_bytes.hpp>
+#include <cdy/strings/strutils.hpp>
 
 namespace CDY::wrapper {
     enum class HttpMethod : int8_t {

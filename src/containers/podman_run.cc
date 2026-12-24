@@ -1,5 +1,6 @@
 #include <cdy/containers/podman.hpp>
 #include <cdy/wrappers/json/json.hpp>
+#include <cdy/strings/strutils.hpp> // extract_str_between
 
 #include <string>
 #include <vector>
@@ -43,15 +44,16 @@ namespace CDY::container_api::details {
             return to_body<T>(on_success());
         }
 
-        auto error = parse<types::ApiContainerOpsResponse>(response);
+        auto error = parse<types::podman::ErrorModel>(response);
         if (!error) {
             return CDY::Unexpected{std::string(error.error())};
         }
 
         T body{};
-        if constexpr (std::is_same_v<T, types::ApiStartContainerResponse>) {
-            error->type = types::ApiType::StartContainer;
-            body.url = response.url;
+        if constexpr (std::is_same_v<T, types::podman::ContainerStart_Response>) {
+            body.container_name = strings::extract_str_between(
+                response.url, "containers", "start"
+            );
         }
         body.error = std::move(*error);
         return Body{std::move(body)};
@@ -60,30 +62,30 @@ namespace CDY::container_api::details {
     BodyResult decode(types::ApiType type, const auto& response) {
         switch (type) {
             case types::ApiType::CreateContainer: {
-                using T = types::ApiContainerCreateResponse;
+                using T = types::podman::ContainerCreate_Response;
                 return make_body<T>(response, [&] { return parse<T>(response); });
             }
             case types::ApiType::StartContainer: {
-                using T = types::ApiStartContainerResponse;
+                using T = types::podman::ContainerStart_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
                     T body{};
-                    body.field_bit = body.container_running_value;
+                    body.flags_bitmask = body.container_running_mask;
                     if (response.status_code == 204) {
-                        body.field_bit |= body.container_started_value;
+                        body.flags_bitmask |= body.container_started_mask;
                     }
                     return body;
                 });
             }
             case types::ApiType::StopContainer: {
-                using T = types::ApiContainerStoppedResponse;
+                using T = types::podman::StopContainerResponse;
                 return make_body<T>(response, [&]() -> Parsed<T> {
                     return T{.url = response.url, .stopped = true};
                 });
             }
             case types::ApiType::RemoveContainer: {
-                using T = types::ApiContainerRemovedResponse;
+                using T = types::podman::ContainerDeleteLibpod_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
-                    return T{.url = response.url, .removed = true};
+                    return T{};
                 });
             }
             case types::ApiType::ExistContainer: {
@@ -95,7 +97,9 @@ namespace CDY::container_api::details {
             case types::ApiType::ImagesExist: {
                 using T = types::ApiImagesExist;
                 return make_body<T>(response, [&]() -> Parsed<T> {
-                    return T{.url = response.url, .exist = true};
+                    return T{.image_name = extract_str_between(
+                        response.url, "images", "exists"
+                    ), .exist = true};
                 });
             }
             case types::ApiType::Version: {

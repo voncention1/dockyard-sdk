@@ -653,6 +653,9 @@ namespace CDY::utils {
     template <typename T>
     [[nodiscard]] Expected<std::string, json_write_error> json_dump(const T& v, json_write_flag flag = YYJSON_WRITE_NOFLAG);
 
+    // Difference between json_dump:
+    // json_dump dumps .optional() (optional fields, whether that's assignable or optional<T>)
+    // to the JSON field regardless. json_dump_sparse is the recommended approach if you want to omit optional fields in the JSON string.
     template <typename T>
     Expected<std::string, json_write_error> json_dump_sparse(const T& v, json_write_flag flag = YYJSON_WRITE_NOFLAG);
 
