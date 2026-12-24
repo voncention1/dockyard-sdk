@@ -22,7 +22,16 @@ struct Player {
     bool alive = true;
     std::optional<int> level;
 
-    CDY_JSON_SCHEMA_FRIEND(Player, name, hp, speed, alive, level)
+    friend constexpr auto _CDY_to_json_schema(CDY::utils::json_tag<Player>) noexcept {
+        using namespace CDY::utils;
+        return json_schema{
+            json_field("name",  &Player::name),
+            json_field("hp",    &Player::hp).optional(),
+            json_field("speed", &Player::speed).optional(),
+            json_field("alive", &Player::alive).optional(),
+            json_field("level", &Player::level)
+        };
+    }
 };
 
 struct Inventory {
@@ -47,6 +56,18 @@ struct OptionalModel {
     std::optional<std::string> optional_name;
 
     CDY_JSON_SCHEMA_FRIEND(OptionalModel, required, optional_name)
+};
+
+struct Inner {
+    int a = 0;
+    std::string s;
+    CDY_JSON_SCHEMA_FRIEND(Inner, a, s)
+};
+struct Outer {
+    int x = 7;
+    Inner inner;
+    std::vector<Inner> list;
+    CDY_JSON_SCHEMA_FRIEND(Outer, x, inner, list)
 };
 
 // ============================================================
@@ -586,4 +607,76 @@ TEST(JsonRoundTripTest, ContainerRoundTrip) {
     ASSERT_TRUE(loaded);
 
     EXPECT_EQ(loaded.value(), original);
+}
+
+TEST(JsonSparseDumpTest, OmitsFieldsEqualToDefault) {
+    auto out = json_dump_sparse(Player{.name = "Alice"});
+    ASSERT_TRUE(out);
+    auto doc = json_document::from_string(out.value());
+    ASSERT_TRUE(doc);
+    EXPECT_EQ((*doc)["name"].as<std::string_view>(), "Alice");
+    auto obj = doc->object();
+    EXPECT_FALSE(obj.contains("hp"));
+    EXPECT_FALSE(obj.contains("speed"));
+    EXPECT_FALSE(obj.contains("alive"));
+    EXPECT_FALSE(obj.contains("level"));
+}
+
+// Defaults come from the struct (hp = 100, alive = true), not from T{}.
+TEST(JsonSparseDumpTest, KeepsValuesThatDifferFromStructDefault) {
+    auto out = json_dump_sparse(Player{.name = "A", .hp = 0, .alive = false});
+    ASSERT_TRUE(out);
+    auto doc = json_document::from_string(out.value());
+    ASSERT_TRUE(doc);
+    EXPECT_EQ((*doc)["hp"].as<int>(), 0);
+    EXPECT_EQ((*doc)["alive"].as<bool>(), false);
+}
+
+TEST(JsonSparseDumpTest, AllDefaultStructIsEmptyObject) {
+    auto out = json_dump_sparse(Outer{});
+    ASSERT_TRUE(out);
+    EXPECT_EQ(out.value(), "{}");
+}
+
+TEST(JsonSparseDumpTest, PrunesInsideNestedObjects) {
+    Outer o;
+    o.inner.a = 3;
+    auto out = json_dump_sparse(o);
+    ASSERT_TRUE(out);
+    auto doc = json_document::from_string(out.value());
+    ASSERT_TRUE(doc);
+    EXPECT_EQ((*doc)["inner"]["a"].as<int>(), 3);
+    EXPECT_FALSE((*doc)["inner"]["s"].as<std::string_view>());
+    EXPECT_FALSE(doc->object().contains("x"));
+}
+
+TEST(JsonSparseDumpTest, KeepsArrayElementPositions) {
+    Outer o;
+    o.list.resize(2);
+    o.list[1].a = 9;
+    auto out = json_dump_sparse(o);
+    ASSERT_TRUE(out);
+    auto doc = json_document::from_string(out.value());
+    ASSERT_TRUE(doc);
+    ASSERT_EQ((*doc)["list"].array().size(), 2);
+    EXPECT_EQ((*doc)["list"][1]["a"].as<int>(), 9);
+}
+
+TEST(JsonSparseDumpTest, RoundTripsWhenRequiredFieldsAreSet) {
+    Player p{.name = "Alice", .hp = 75, .level = 3};
+    auto out = json_dump_sparse(p);
+    ASSERT_TRUE(out);
+    auto back = json_load<Player>(out.value());
+    ASSERT_TRUE(back);
+    EXPECT_EQ(back->name, p.name);
+    EXPECT_EQ(back->hp, 75);
+    EXPECT_EQ(back->level, p.level);
+}
+
+TEST(JsonSparseDumpTest, FullDumpIsUnchanged) {
+    auto out = json_dump(Player{.name = "Alice"});
+    ASSERT_TRUE(out);
+    auto doc = json_document::from_string(out.value());
+    ASSERT_TRUE(doc);
+    EXPECT_TRUE(doc->object().contains("hp"));
 }

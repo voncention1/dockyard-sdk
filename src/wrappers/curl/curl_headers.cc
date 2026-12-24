@@ -47,5 +47,19 @@ namespace CDY::wrapper {
     struct curl_slist* curl_headers::get() noexcept {
         return lists;
     }
+    curl_headers::curl_headers(curl_headers&& other) noexcept
+    : lists(std::exchange(other.lists, nullptr))
+    {}
 
+    curl_headers& curl_headers::operator=(curl_headers&& other) noexcept {
+        if (this != &other) {
+            if (lists) {
+                curl_slist_free_all(lists);
+            }
+
+            lists = std::exchange(other.lists, nullptr);
+        }
+
+        return *this;
+    }
 }

@@ -654,6 +654,9 @@ namespace CDY::utils {
     [[nodiscard]] Expected<std::string, json_write_error> json_dump(const T& v, json_write_flag flag = YYJSON_WRITE_NOFLAG);
 
     template <typename T>
+    Expected<std::string, json_write_error> json_dump_sparse(const T& v, json_write_flag flag = YYJSON_WRITE_NOFLAG);
+
+    template <typename T>
     [[nodiscard]] Expected<T, json_load_error> json_load(json_value root);
 
     template <typename T>

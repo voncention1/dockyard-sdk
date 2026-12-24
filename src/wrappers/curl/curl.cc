@@ -25,6 +25,15 @@ namespace CDY::wrapper {
     [[nodiscard]] const details::curl_easy_context &curl_easy::context() const noexcept {
         return easy_ctx;
     }
+    [[nodiscard]] std::optional<std::string> curl_easy::escape(const char* val) noexcept {
+        char *escaped = curl_easy_escape(easy_ctx.get(), val, 0);
+        if(!escaped) {
+            return std::nullopt;
+        }
+        std::string copy{escaped};
+        curl_free(escaped);
+        return copy;
+    }
 
     curl_multi::curl_multi() noexcept
     :   multi_ctx{curl_multi_init()} {}

@@ -8,25 +8,49 @@ namespace CDY::utils {
 
         // Encode: C++ value -> yyjson_mut_val* owned by `doc` (nullptr on allocation failure).
         template <typename T>
-        [[nodiscard]] yyjson_mut_val* json_encode(yyjson_mut_doc* doc, const T& v) {
+        [[nodiscard]] yyjson_mut_val* json_encode(yyjson_mut_doc* doc, const T& v, bool sparse = false) {
             using U = std::remove_cvref_t<T>;
 
             if constexpr (JsonReflectable<U>) {
-                yyjson_mut_val* obj = yyjson_mut_obj(doc);
-                if (!obj) return nullptr;
-                bool ok = true;
-                json_for_each_field(v, [&](const auto& f, const auto& m) {
-                    if (!ok) return;
-                    if constexpr (is_optional<std::remove_cvref_t<decltype(m)>>::value) {
-                        if (!m.has_value()) return;             // omit, don't emit null
-                    }
-                    yyjson_mut_val* key = yyjson_mut_strn(doc, f.name.data(), f.name.size()); // literal: borrowed
-                    yyjson_mut_val* val = ::CDY::utils::detail::json_encode(doc, m);
-                    ok = key && val && yyjson_mut_obj_add(obj, key, val);
-                });
-                return ok ? obj : nullptr;
+               yyjson_mut_val* obj = yyjson_mut_obj(doc);
+               if (!obj) return nullptr;
 
-            } else if constexpr (std::same_as<U, json_value>) {
+               // Reference: full encoding of a default-constructed U.
+               yyjson_mut_val* ref = nullptr;
+               if constexpr (std::default_initializable<U>) {
+                   if (sparse) {
+                       ref = ::CDY::utils::detail::json_encode(doc, U{}, false);
+                       if (!ref) return nullptr;
+                   }
+               }
+           
+               bool ok = true;
+               json_for_each_field(v, [&](const auto& f, const auto& m) {
+                   using M = std::remove_cvref_t<decltype(m)>;
+                   if (!ok) return;
+                   if constexpr (is_optional<M>::value) {
+                       if (!m.has_value()) return;
+                   }
+               
+                   yyjson_mut_val* val = ::CDY::utils::detail::json_encode(doc, m, sparse);
+                   if (!val) { ok = false; return; }
+               
+                   if (sparse && ref) {
+                       if (yyjson_mut_val* def = yyjson_mut_obj_getn(ref, f.name.data(), f.name.size())) {
+                           // Compare the *unpruned* encoding with the default's.
+                           yyjson_mut_val* full = JsonReflectable<M>
+                               ? ::CDY::utils::detail::json_encode(doc, m, false)
+                               : val;
+                           if (!full) { ok = false; return; }
+                           if (yyjson_mut_equals(full, def)) return;   // same as default -> omit
+                       }
+                   }
+               
+                   yyjson_mut_val* key = yyjson_mut_strn(doc, f.name.data(), f.name.size());
+                   ok = key && yyjson_mut_obj_add(obj, key, val);
+               });
+               return ok ? obj : nullptr;
+            }   else if constexpr (std::same_as<U, json_value>) {
                 return v ? yyjson_val_mut_copy(doc, v.raw()) : yyjson_mut_null(doc);
 
             } else if constexpr (std::same_as<U, bool>) {
@@ -232,6 +256,22 @@ namespace CDY::utils {
                 return false;
             }
         }
+        template <typename T>
+        Expected<std::string, json_write_error> json_dump_impl(const T& v, json_write_flag flag, bool sparse) {
+            json_mut_doc doc{ yyjson_mut_doc_new(nullptr) };
+            yyjson_mut_val* root = doc ? json_encode(doc.get(), v, sparse) : nullptr;
+            if (!root)
+                return Unexpected{ json_write_error{ YYJSON_WRITE_ERROR_MEMORY_ALLOCATION, "Memory allocation failed" } };
+            yyjson_mut_doc_set_root(doc.get(), root);
+
+            json_write_error err{};
+            std::size_t len = 0;
+            char* out = yyjson_mut_write_opts(doc.get(), flag, nullptr, &len, &err);
+            if (!out) return Unexpected{ err };
+            std::string result(out, len);
+            std::free(out);
+            return result;
+        }
     } // namespace detail
 
     // Build `v` inside an existing yyjson_mut_doc (e.g. to attach under another tree). nullptr on OOM.
@@ -242,20 +282,12 @@ namespace CDY::utils {
 
     template <typename T>
     Expected<std::string, json_write_error> json_dump(const T& v, json_write_flag flag) {
-        json_mut_doc doc{ yyjson_mut_doc_new(nullptr) };
-        yyjson_mut_val* root = doc ? detail::json_encode(doc.get(), v) : nullptr;
-        if (!root)
-            return Unexpected{ json_write_error{ YYJSON_WRITE_ERROR_MEMORY_ALLOCATION, "Memory allocation failed" } };
-        yyjson_mut_doc_set_root(doc.get(), root);
-
-        json_write_error err{};
-        std::size_t len = 0;
-        char* out = yyjson_mut_write_opts(doc.get(), flag, nullptr, &len, &err);
-        if (!out) return Unexpected{ err };
-
-        std::string result(out, len);
-        std::free(out);
-        return result;
+        return detail::json_dump_impl(v, flag, false);
+    }
+    // Omits every field equal to its default (and sub-objects that end up empty).
+    template <typename T>
+    Expected<std::string, json_write_error> json_dump_sparse(const T& v, json_write_flag flag) {
+        return detail::json_dump_impl(v, flag, true);
     }
 
     // T must be default-constructible; members that are absent and marked .optional() keep
@@ -610,11 +642,9 @@ namespace CDY::utils {
     }
 
     inline bool json_document_writer::rename(std::string_view old_key, std::string_view new_key) noexcept {
-        yyjson_mut_val* key_val = yyjson_mut_obj_getn(root_, old_key.data(), old_key.size());
-        if (!key_val) return false;
-
-        yyjson_mut_val* new_key_node = yyjson_mut_strn(doc_.get(), new_key.data(), new_key.size());
-        return yyjson_mut_obj_replace(root_, key_val, new_key_node);
+        return yyjson_mut_obj_rename_keyn(
+              doc_.get(), root_, old_key.data(), old_key.size(),
+              new_key.data(), new_key.size());
     }
 
     inline bool json_document_writer::erase(std::string_view key) noexcept {

@@ -37,10 +37,22 @@ add_library(${PROJECT_NAME})
 target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 set(
-    SOURCES
+    SOURCES_WRAPPER
         src/wrappers/curl/curl.cc
         src/wrappers/curl/curl_http_usocket.cc
         src/wrappers/curl/curl_headers.cc
+)
+
+set(
+    SOURCES_CONTAINERS
+        src/containers/podman.cc
+        src/containers/podman_run.cc
+)
+
+set(
+    SOURCES
+        ${SOURCES_WRAPPER}
+        ${SOURCES_CONTAINERS}
 )
 target_sources(${PROJECT_NAME} PRIVATE ${SOURCES})
 

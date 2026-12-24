@@ -9,9 +9,9 @@
 #include <cdy/expected.hpp>
 
 #include <curl/curl.h>
-#include <memory>
 
 #include <ankerl/unordered_dense.h>
+#include <memory>
 
 namespace CDY::wrapper {
     class curl_headers {
@@ -38,6 +38,7 @@ namespace CDY::wrapper {
             http_request request;
             http_response_raw response;
             curl_easy easy_ctx;
+            curl_headers c_headers;
         };
         
         struct timeout_tolerance {
@@ -46,6 +47,7 @@ namespace CDY::wrapper {
         };
     public:
         curl_usocket() = default;
+        ~curl_usocket() noexcept = default;
 
         // In-flight lifetimes are complicated for now, so don't allow copy-move operations.
         curl_usocket(const curl_usocket&) = delete;
@@ -53,7 +55,7 @@ namespace CDY::wrapper {
         curl_usocket(curl_usocket&&) = delete;
         curl_usocket& operator=(curl_usocket&&) = delete;
 
-        CDY::Expected<std::vector<http_response_raw>, const char*> run(int timeout=100) noexcept;
+        CDY::Expected<ankerl::unordered_dense::map<request_id, http_response_raw>, const char*> run(int timeout=100) noexcept;
         void reset() noexcept;
 
         CDY::Expected<request_id, const char*> add_request(
@@ -62,6 +64,8 @@ namespace CDY::wrapper {
             http_request&&,
             std::optional<timeout_tolerance> = std::nullopt
         ) noexcept;
+
+        [[nodiscard]] std::optional<std::string> escape_query(const char* val) noexcept;
     private:
         static size_t append_chunk_cb(char *str, size_t size, size_t len, void *userdata) noexcept;
         // in_flight first, so multi gets deleted later

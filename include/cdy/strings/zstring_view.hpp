@@ -290,4 +290,20 @@ inline namespace zstring_view_literals {
 }
 }
 
+template <std::size_t N>
+constexpr auto join_zstr(std::initializer_list<zstring_view> parts) {
+    std::array<char, N + 1> buf{}; // +1 for null terminator
+    auto it = buf.begin();
+    for (auto part : parts) {
+        it = std::copy(part.begin(), part.end(), it);
+    }
+    *it = '\0';
+    return buf;
+}
+
+template <std::size_t N>
+constexpr zstring_view array_as_zsv(const std::array<char, N>& a) noexcept {
+    return zstring_view{a.data()};
+}
+
 #endif /* _ZSTRINGVIEW_UTILS_DEFINED */

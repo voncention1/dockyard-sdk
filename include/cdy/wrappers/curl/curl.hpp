@@ -62,6 +62,8 @@ namespace CDY::wrapper {
 
         [[nodiscard]] details::curl_easy_context &context() noexcept;
         [[nodiscard]] const details::curl_easy_context &context() const noexcept;
+
+        [[nodiscard]] std::optional<std::string> escape(const char* val) noexcept;
     };
 
     class curl_multi {

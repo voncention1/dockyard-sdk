@@ -4,8 +4,8 @@
 #include <vector>
 
 namespace CDY::wrapper {
-    CDY::Expected<std::vector<http_response_raw>, const char*> curl_usocket::run(int timeout) noexcept {
-        std::vector<http_response_raw> responses;
+    CDY::Expected<ankerl::unordered_dense::map<request_id, http_response_raw>, const char*> curl_usocket::run(int timeout) noexcept {
+        ankerl::unordered_dense::map<request_id, http_response_raw> responses;
         int still_running = 1;
         const char* error = nullptr;
 
@@ -38,7 +38,7 @@ namespace CDY::wrapper {
                     ctx->response.status_code = 0;
                     ctx->response.error = curl_easy_strerror(result);
                 }
-                responses.push_back(std::move(ctx->response));
+                responses.insert({ctx->response.id, std::move(ctx->response)});
                 multi.remove_handle(ctx->easy_ctx);
                 in_flight.erase(msg->easy_handle);
             }
@@ -76,6 +76,12 @@ namespace CDY::wrapper {
                     curl_easy_strerror(CURLE_OUT_OF_MEMORY)
                 };
             }
+        }
+        ctx->c_headers = std::move(c_headers);
+
+        ecode = ctx->easy_ctx.setopt(CURLOPT_HTTPHEADER, ctx->c_headers.get());
+        if (!ecode) {
+            return CDY::Unexpected{curl_easy_strerror(ecode.error())};
         }
 
         ecode = ctx->easy_ctx.setopt(CURLOPT_UNIX_SOCKET_PATH, socket_path.c_str());
@@ -138,6 +144,9 @@ namespace CDY::wrapper {
         request_id id = internal_id_counter++;
         request_context* out = ctx.get();
         out->response.id = id;
+        out->response.url = std::string(url);
+        
+        
         CURL* raw = out->easy_ctx.context().get();
         auto it = in_flight.emplace(raw, std::move(ctx)).first;
 
@@ -153,6 +162,10 @@ namespace CDY::wrapper {
         multi.reset_handles();
         in_flight.clear();
         internal_id_counter = 0;
+    }
+
+    [[nodiscard]] std::optional<std::string> curl_usocket::escape_query(const char* val) noexcept {
+        return curl_easy{}.escape(val);
     }
 
     size_t curl_usocket::append_chunk_cb(char *str, size_t size, size_t len, void *userdata) noexcept {

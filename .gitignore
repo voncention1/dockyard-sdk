@@ -68,3 +68,18 @@ Desktop.ini
 *.swp
 *.swo
 *~
+
+# =========================
+# Leftover references pls don't comment
+# =========================
+# Docker
+openapi.yaml
+# Podman
+swagger.yaml
+wings.txt
+
+
+# =========================
+# Clangd indexing
+# =========================
+.cache/clangd
