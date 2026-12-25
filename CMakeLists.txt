@@ -61,6 +61,11 @@ target_link_libraries(container-dockyard-sdk
         CURL::libcurl
         yyjson::yyjson
 )
+target_include_directories(container-dockyard-sdk
+    SYSTEM PRIVATE
+        $<TARGET_PROPERTY:CURL::libcurl,INTERFACE_INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:yyjson::yyjson,INTERFACE_INCLUDE_DIRECTORIES>
+)
 
 if(CDY_SDK_IS_TOP_LEVEL)
     SERVER_OPTIMIZE(${PROJECT_NAME} PRIVATE)

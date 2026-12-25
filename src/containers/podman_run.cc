@@ -5,7 +5,9 @@
 #include <string>
 #include <vector>
 #include <type_traits>
+#include <charconv>
 
+#include <cctype>
 #include <utility>
 
 namespace CDY::container_api::details {
@@ -23,7 +25,7 @@ namespace CDY::container_api::details {
             response.raw_body.size());
         auto result = json_load<T>(text);
         if (!result) {
-            return CDY::Unexpected{result.error().message()};
+            return CDY::Unexpected{std::format("{} (status {}, body: {:.80})", result.error().message(), response.status_code, text)};
         }
         return std::move(*result);
     }
@@ -54,15 +56,16 @@ namespace CDY::container_api::details {
             body.container_name = strings::extract_str_between(
                 response.url, "containers", "start"
             );
+            body.error = std::move(*error);
         } else if constexpr (std::is_same_v<T, types::podman::ContainerDeleteLibpod_Response>) {
             body.push_back({
                 .Err = "",
                 .Id = "",
                 .error = std::move(*error),
             });
-        } else if constexpr (std::is_same_v<T, types::podman::ImageListLibpod_Response>) {
+        } else if constexpr (std::is_same_v<T, types::podman::ImageListLibpod_Response> || std::is_same_v<T, types::podman::NetworkDeleteLibpod_Response>) {
             body.push_back({.error = std::move(*error)});
-        }else {
+        } else {
             body.error = std::move(*error);
         }
         return Body{std::move(body)};
@@ -94,7 +97,11 @@ namespace CDY::container_api::details {
                         flags |= (static_cast<uint8_t>(T::container_already_stopped_mask));
                     }
                     return T{
-                        .container_name = response.url,
+                        .container_name = strings::extract_str_between(
+                            response.url,
+                            "containers",
+                            "stop"
+                        ),
                         .flags_bitmask = flags
                     };
                 });
@@ -103,6 +110,12 @@ namespace CDY::container_api::details {
                 using T = types::podman::ContainerDeleteLibpod_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
                     return parse<T>(response);
+                });
+            }
+            case types::ApiType::KillContainer: {
+                using T = types::podman::ContainerKillLibpod_Response;
+                return make_body<T>(response, [&]() -> Parsed<T> {
+                    return T{ .success = true };
                 });
             }
             case types::ApiType::ExistContainer: {
@@ -178,7 +191,15 @@ namespace CDY::container_api::details {
             case types::ApiType::UpdateContainer: {
                 using T = types::podman::ContainerUpdateLibpod_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
-                    return parse<T>(response);
+                    std::string_view id{
+                        reinterpret_cast<const char*>(response.raw_body.data()),
+                        response.raw_body.size()};
+                    while (!id.empty() && std::isspace(static_cast<unsigned char>(id.back())))  id.remove_suffix(1);
+                    while (!id.empty() && std::isspace(static_cast<unsigned char>(id.front()))) id.remove_prefix(1);
+                    
+                    T body{};
+                    body.ID = std::string(id);   // adjust to however your struct spells and wraps it
+                    return body;
                 });
             }
             case types::ApiType::InspectContainer: {
@@ -188,9 +209,27 @@ namespace CDY::container_api::details {
                 });
             }
             case types::ApiType::WaitContainer: {
-                using T = types::podman::ContainerInspectLibpod_Response;
+                using T = types::podman::ContainerWaitLibpod_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
-                    return parse<T>(response);
+                    const std::string raw(
+                        reinterpret_cast<const char*>(response.raw_body.data()),
+                        response.raw_body.size()
+                    );
+                    const zstring_view zview = raw.c_str();
+                    int32_t res = 0;
+                    [[maybe_unused]] auto [ptr, ec] = std::from_chars(
+                        zview.data(), zview.data() + zview.size(),
+                        res
+                    );
+                    if(ec == std::errc{}) {
+                        return T{
+                            .StatusCode = res
+                        };
+                    }
+                    return T{
+                        .error_parse = ec,
+                        .StatusCode = -1
+                    }; /* What sentinel value? */
                 });
             }
             case types::ApiType::NetworksInspect: {
@@ -201,6 +240,12 @@ namespace CDY::container_api::details {
             }
             case types::ApiType::NetworksCreate: {
                 using T = types::podman::NetworkCreateLibpod_Response;
+                return make_body<T>(response, [&]() -> Parsed<T> {
+                    return parse<T>(response);
+                });
+            }
+            case types::ApiType::NetworksRemove: {
+                using T = types::podman::NetworkDeleteLibpod_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
                     return parse<T>(response);
                 });

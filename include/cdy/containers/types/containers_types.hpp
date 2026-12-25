@@ -22,6 +22,7 @@ namespace CDY::container_api::types {
         AttachContainer,
         NetworksInspect,
         NetworksCreate,
+        NetworksRemove,
         ImagesList,
         ImagesExist,
         ImagesPull,

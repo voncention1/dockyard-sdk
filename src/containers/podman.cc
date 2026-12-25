@@ -104,15 +104,16 @@ using namespace CDY::utils;
         return std::nullopt;
     }
 
-    std::optional<const char *> Podman::containers_create(zstring_view name, types::podman::ContainerCreateLibpod_Request &&conf) noexcept {
+    std::optional<const char *> Podman::containers_create(types::podman::ContainerCreateLibpod_Request &&conf) noexcept {
         auto get_result_dump = json_dump_sparse<types::podman::ContainerCreateLibpod_Request>(std::move(conf));
         if(!get_result_dump) {
             return get_result_dump.error().msg;
         }
-        std::string create_container = std::format(
-            "{}/create?name={}",
-            container_path(), name
-        );
+        static constexpr zstring_view CREATE_CONTAINER_PATH = "/containers/create";
+        static constexpr auto create_container_buf = join_zstr<BASE_URL_STR.size() + CREATE_CONTAINER_PATH.size()>({
+            BASE_URL_STR, CREATE_CONTAINER_PATH
+        });
+        static constexpr zstring_view create_container = array_as_zsv(create_container_buf);
         auto request_added = requests.add_request(path, create_container, {
             .headers = {
                 {
@@ -305,10 +306,12 @@ using namespace CDY::utils;
         );
         types::podman::ContainerUpdateLibpod_Config req_conf = std::move(config);
         update_container += std::format(
-            "?restartPolicy={}&restartRetries={}",
-            *requests.escape_query(req_conf.restartPolicy.c_str()),
-            req_conf.restartRetries
+            "?restartPolicy={}",
+            *requests.escape_query(req_conf.restartPolicy.c_str())
         );
+        if(req_conf.restartRetries.has_value()) {
+            update_container += std::format("&restartRetries={}", *req_conf.restartRetries);
+        }
 
         auto request_added = requests.add_request(path, update_container, {
             .headers = {
@@ -319,7 +322,7 @@ using namespace CDY::utils;
                 }
             },
             .body = strings::str_to_bytes(std::move(*get_result_dump)),
-            .method = http_method::DELETE
+            .method = http_method::POST
         });
 
         if(!request_added) {
@@ -334,7 +337,7 @@ using namespace CDY::utils;
 
     std::optional<const char*> Podman::containers_inspect(zstring_view name, bool display_fs_size) noexcept {
         std::string update_container = std::format(
-            "{}/{}/update",
+            "{}/{}/json",
             container_path(), name
         );
         update_container += std::format(
@@ -411,7 +414,7 @@ using namespace CDY::utils;
                     .header = accept_type()
                 }
             },
-            .method = http_method::GET
+            .method = http_method::POST
         });
 
         if (!request_added) {
@@ -453,6 +456,10 @@ using namespace CDY::utils;
         return std::nullopt;
     }
     std::optional<const char*> Podman::networks_create(types::podman::NetworkCreateLibpod_Request&& req, bool ignoreIfExists) noexcept {
+        auto get_result_dump = json_dump_sparse<types::podman::NetworkCreateLibpod_Request>(std::move(req));
+        if(!get_result_dump) {
+            return get_result_dump.error().msg;
+        }
         static constexpr zstring_view NETWORK_CREATE_PATH = "/networks/create";
         static constexpr auto network_create_url_buf = join_zstr<BASE_URL_STR.size() + NETWORK_CREATE_PATH.size()>({
             BASE_URL_STR, NETWORK_CREATE_PATH
@@ -468,7 +475,8 @@ using namespace CDY::utils;
                     .header = accept_type()
                 }
             },
-            .method = http_method::GET
+            .body = strings::str_to_bytes(std::move(*get_result_dump)),
+            .method = http_method::POST
         });
 
         if(!request_added) {
@@ -476,6 +484,38 @@ using namespace CDY::utils;
         }
         request_book.push_back({
             *request_added, types::ApiType::NetworksCreate
+        });
+
+        return std::nullopt;
+    }
+    std::optional<const char*> Podman::networks_remove(zstring_view name, types::podman::NetworksRemoveConfig&& conf) noexcept {
+        
+        std::string network_remove = std::format(
+            "{}/networks/{}",
+            BASE_URL_STR, name
+        );
+        
+        network_remove += std::format(
+            "?force={}&ignore={}",
+            conf.force(), conf.ignore()
+        );
+
+        auto request_added = requests.add_request(path, network_remove, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+            .method = http_method::DELETE
+        });
+
+        if(!request_added) {
+            return request_added.error();
+        }
+        request_book.push_back({
+            *request_added, types::ApiType::NetworksRemove
         });
 
         return std::nullopt;
@@ -513,6 +553,7 @@ using namespace CDY::utils;
 
         return std::nullopt;
     }
+    
     std::optional<const char*> Podman::images_exists(zstring_view name) noexcept {
         std::string image_exist_path = std::format(
             "{}/images/{}/exists",
@@ -559,17 +600,20 @@ using namespace CDY::utils;
             BASE_URL_STR, query
         );
         std::string X_Registry_Auth = (conf.X_Registry_Auth.size() > 0) ? "X-Registry-Auth: " + std::string(conf.X_Registry_Auth.c_str()) : "";
+        decltype(wrapper::http_request::headers) initial_headers = {
+            {
+                .header = content_type()
+            }, 
+            {
+                .header = accept_type()
+            }
+        };
+        if(X_Registry_Auth.size() > 0) {
+            initial_headers.push_back({.header = strings::str_to_bytes(X_Registry_Auth)});
+        }
 
         auto request_added = requests.add_request(path, image_exist_path, {
-            .headers = {
-                {
-                    .header = content_type()
-                }, {
-                    .header = accept_type()
-                }, {
-                    .header = strings::str_to_bytes(X_Registry_Auth)
-                }
-            },
+            .headers = std::move(initial_headers),
             .method = http_method::POST
         });
 

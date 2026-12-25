@@ -4786,6 +4786,7 @@ struct Network {
     std::optional<std::map<std::string, std::string>> options;
     std::optional<std::vector<::CDY::container_api::types::podman::Route>> routes;
     std::optional<std::vector<::CDY::container_api::types::podman::Subnet>> subnets;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<Network>) noexcept {
     return ::CDY::utils::json_schema{
@@ -4852,6 +4853,7 @@ struct NetworkInspectReport {
     std::optional<std::map<std::string, std::string>> options;
     std::optional<std::vector<::CDY::container_api::types::podman::Route>> routes;
     std::optional<std::vector<::CDY::container_api::types::podman::Subnet>> subnets;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<NetworkInspectReport>) noexcept {
     return ::CDY::utils::json_schema{
@@ -4885,10 +4887,13 @@ constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<NetworkPruneReport>) n
 
 struct NetworkRmReport {
     // omitted: Err (free-form, error or recursive)
+    std::optional<std::string> Err;
     std::optional<std::string> Name;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<NetworkRmReport>) noexcept {
     return ::CDY::utils::json_schema{
+        ::CDY::utils::json_field("Err", &NetworkRmReport::Err),
         ::CDY::utils::json_field("Name", &NetworkRmReport::Name)
     };
 }
@@ -6838,8 +6843,8 @@ using ContainerResizeLibpod_Response = ::CDY::container_api::types::podman::Cont
 using ContainerTopLibpod_Response = ::CDY::container_api::types::podman::ContainerTopOKBody;
 
 struct ContainerUpdateLibpod_Config {
-    std::string restartPolicy = "on-failure";
-    int32_t restartRetries = 3;
+    std::string restartPolicy = "";
+    std::optional<int32_t> restartRetries = std::nullopt;
 };
 
 using ContainerUpdateLibpod_Request = ::CDY::container_api::types::podman::UpdateEntities;
@@ -6856,7 +6861,13 @@ constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<ContainerUpdateLibpod_
 
 using ContainerUpdateLibpod_Response = ::CDY::container_api::types::podman::ContainerUpdateLibpod_ResponseBody;
 
-using ContainerWaitLibpod_Response = std::int32_t;
+struct ContainerWaitResponse {
+    std::optional<ErrorModel> error = std::nullopt;
+    std::optional<std::errc> error_parse = std::nullopt;
+    int32_t StatusCode;
+};
+
+using ContainerWaitLibpod_Response = ContainerWaitResponse;
 
 using ContainerCreateLibpod_Request = ::CDY::container_api::types::podman::SpecGenerator;
 
@@ -7150,6 +7161,12 @@ struct RemoveContainerConfig {
     
 };
 
+struct ContainersKillReponse {
+    std::optional<ErrorModel> error = std::nullopt;
+    bool success{false};
+};
+using ContainerKillLibpod_Response = ContainersKillReponse;
+
 struct WaitContainerConfig {
     static constexpr uint16_t condition_configured  = 1 << 0;
     static constexpr uint16_t condition_created     = 1 << 1;
@@ -7373,6 +7390,22 @@ struct ContainersAttachConfig {
     bool stdout() const noexcept { return flags_bitmask & config_attach_stdout; }
     bool stderr() const noexcept { return flags_bitmask & config_attach_stderr; }
     bool stdin() const noexcept { return flags_bitmask & config_attach_stdin; }
+};
+
+struct NetworksRemoveConfig {
+    static constexpr uint8_t network_rm_config_force = static_cast<uint8_t>(1 << 0);
+    static constexpr uint8_t network_rm_config_ignore = static_cast<uint8_t>(1 << 1);
+    uint8_t flags_bitmask = 0;
+    NetworksRemoveConfig& set_force(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~network_rm_config_force) | (value ? network_rm_config_force : 0);
+        return *this;
+    }
+    NetworksRemoveConfig& set_ignore(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~network_rm_config_ignore) | (value ? network_rm_config_ignore : 0);
+        return *this;
+    }
+    bool force() const noexcept { return flags_bitmask & network_rm_config_force; }
+    bool ignore() const noexcept { return flags_bitmask & network_rm_config_ignore; }
 };
 
 } /* namespace CDY::container_api::types::podman */

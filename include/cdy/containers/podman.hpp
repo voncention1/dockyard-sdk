@@ -25,7 +25,10 @@ namespace CDY::container_api {
     types::podman::ImagePullLibpod_Response,
     types::podman::SystemDataUsage_Response,
     types::podman::NetworkCreateLibpod_Response,
-    types::podman::NetworkInspectLibpod_Response
+    types::podman::NetworkInspectLibpod_Response,
+    types::podman::ContainerWaitLibpod_Response,
+    types::podman::ContainerKillLibpod_Response,
+    types::podman::NetworkDeleteLibpod_Response
   >;
   using http_response_raw = wrapper::http_response_raw;
 
@@ -71,7 +74,7 @@ namespace CDY::container_api {
     std::optional<const char*> containers_stop(zstring_view name, std::optional<types::podman::StopContainerConfig>&&=std::nullopt) noexcept;
     
     // Creation and deletion
-    std::optional<const char *> containers_create(zstring_view name, types::podman::ContainerCreateLibpod_Request &&) noexcept;
+    std::optional<const char *> containers_create(types::podman::ContainerCreateLibpod_Request &&) noexcept;
     std::optional<const char*> containers_remove(zstring_view name, std::optional<types::podman::RemoveContainerConfig>&&=std::nullopt) noexcept;
     std::optional<const char*> containers_kill(zstring_view name, zstring_view signal = "SIGKILL") noexcept;
     
@@ -80,7 +83,7 @@ namespace CDY::container_api {
         types::podman::ContainerUpdateLibpod_Config&&,
         types::podman::ContainerUpdateLibpod_Request&&
     ) noexcept;
-    std::optional<const char*> containers_inspect(zstring_view name, bool display_fs_size=true) noexcept;
+    std::optional<const char*> containers_inspect(zstring_view name, bool display_fs_size=false) noexcept;
 
     std::optional<const char*> containers_wait(zstring_view name, types::podman::WaitContainerConfig&&) noexcept;
 
@@ -93,6 +96,7 @@ namespace CDY::container_api {
     // Networks
     std::optional<const char*> networks_inspect(zstring_view name) noexcept;
     std::optional<const char*> networks_create(types::podman::NetworkCreateLibpod_Request&&, bool ignoreIfExists=false) noexcept;
+    std::optional<const char*> networks_remove(zstring_view name, types::podman::NetworksRemoveConfig&&) noexcept;
     
     
     // Containers existence
@@ -114,16 +118,13 @@ namespace CDY::container_api {
           
         return array_as_zsv(FULL_LIB_PATH);
     }
-    constexpr static inline zstring_view container_path() noexcept {
-        constexpr zstring_view containers = "/containers";
     
-        constexpr auto canonical_containers_path =
-            join_zstr<BASE_URL_STR.size() + containers.size()>({
-                BASE_URL_STR, "/containers"
-            });
-          
-        return array_as_zsv(canonical_containers_path);
-    }
+    static constexpr zstring_view CONTAINERS_PATH = "/containers";
+    static constexpr auto CONTAINERS_URL_BUF =
+        join_zstr<BASE_URL_STR.size() + CONTAINERS_PATH.size()>({BASE_URL_STR, CONTAINERS_PATH});
+    static constexpr zstring_view CONTAINERS_URL_STR = array_as_zsv(CONTAINERS_URL_BUF);
+    constexpr static inline zstring_view container_path() noexcept { return CONTAINERS_URL_STR; }
+
     [[nodiscard]] static inline std::vector<std::byte> content_type() noexcept {
       static std::vector<std::byte> header = strings::str_to_bytes("Content-Type: application/json");
       return header;
