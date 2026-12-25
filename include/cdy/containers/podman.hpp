@@ -22,7 +22,10 @@ namespace CDY::container_api {
     types::podman::ContainerInspectLibpod_Response,
     types::podman::ContainerWait_Response,
     types::podman::ImageListLibpod_Response,
-    types::podman::ImagePullLibpod_Response
+    types::podman::ImagePullLibpod_Response,
+    types::podman::SystemDataUsage_Response,
+    types::podman::NetworkCreateLibpod_Response,
+    types::podman::NetworkInspectLibpod_Response
   >;
   using http_response_raw = wrapper::http_response_raw;
 
@@ -61,6 +64,7 @@ namespace CDY::container_api {
     std::optional<const char *> version() noexcept;
     std::optional<const char *> _ping() noexcept;
     std::optional<const char *> info() noexcept;
+    std::optional<const char *> df() noexcept;
     
     // Container lifetime
     std::optional<const char*> containers_start(zstring_view name, zstring_view detach_keys="ctrl-p,ctrl-q") noexcept;
@@ -81,15 +85,15 @@ namespace CDY::container_api {
     std::optional<const char*> containers_wait(zstring_view name, types::podman::WaitContainerConfig&&) noexcept;
 
     /* ============= TODO SECTIONS ============= */
-    std::optional<const char*> containers_logs(zstring_view name) noexcept;
-    std::optional<const char*> containers_stats(zstring_view name) noexcept;
+    // std::optional<const char*> containers_logs(zstring_view name) noexcept;
+    // std::optional<const char*> containers_stats(zstring_view name) noexcept;
     
+    /* ========================================== */
 
     // Networks
     std::optional<const char*> networks_inspect(zstring_view name) noexcept;
-    std::optional<const char*> networks_create(/* request */) noexcept;
+    std::optional<const char*> networks_create(types::podman::NetworkCreateLibpod_Request&&, bool ignoreIfExists=false) noexcept;
     
-    /* ========================================== */
     
     // Containers existence
     std::optional<const char*> containers_exists(zstring_view name) noexcept;

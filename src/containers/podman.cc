@@ -79,6 +79,31 @@ using namespace CDY::utils;
         return std::nullopt;
     }
 
+    std::optional<const char *> Podman::df() noexcept {
+        static constexpr zstring_view VERSION_URL_PATH = "/system/df";
+        static constexpr auto CANONICAL_URL_VERSION = join_zstr<BASE_URL_STR.size() + VERSION_URL_PATH.size()>(
+            {BASE_URL_STR, VERSION_URL_PATH}
+        );
+        auto request_added = requests.add_request(path, array_as_zsv(CANONICAL_URL_VERSION),
+          {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+              .method = http_method::GET,
+          });
+        if (!request_added) {
+          return request_added.error();
+        }
+
+        request_book.push_back({*request_added, types::ApiType::Df});
+
+        return std::nullopt;
+    }
+
     std::optional<const char *> Podman::containers_create(zstring_view name, types::podman::ContainerCreateLibpod_Request &&conf) noexcept {
         auto get_result_dump = json_dump_sparse<types::podman::ContainerCreateLibpod_Request>(std::move(conf));
         if(!get_result_dump) {
@@ -203,8 +228,8 @@ using namespace CDY::utils;
 
     std::optional<const char*> Podman::containers_exists(zstring_view name) noexcept {
         std::string exist_container = std::format(
-            "{}/libpod/containers/{}/exists",
-            canonical_path(), name
+            "{}/containers/{}/exists",
+            BASE_URL_STR, name
         );
         auto request_added = requests.add_request(path, exist_container, {
             .headers = {
@@ -400,10 +425,65 @@ using namespace CDY::utils;
 
         return std::nullopt;
     }
+
+    std::optional<const char*> Podman::networks_inspect(zstring_view name) noexcept {
+        std::string network_create = std::format(
+            "{}/networks/{}/json",
+            BASE_URL_STR, name
+        );
+
+        auto request_added = requests.add_request(path, network_create, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+            .method = http_method::GET
+        });
+
+        if(!request_added) {
+            return request_added.error();
+        }
+        request_book.push_back({
+            *request_added, types::ApiType::NetworksInspect
+        });
+
+        return std::nullopt;
+    }
+    std::optional<const char*> Podman::networks_create(types::podman::NetworkCreateLibpod_Request&& req, bool ignoreIfExists) noexcept {
+        static constexpr zstring_view NETWORK_CREATE_PATH = "/networks/create";
+        static constexpr auto network_create_url_buf = join_zstr<BASE_URL_STR.size() + NETWORK_CREATE_PATH.size()>({
+            BASE_URL_STR, NETWORK_CREATE_PATH
+        });
+        static constexpr zstring_view network_create_url = array_as_zsv(network_create_url_buf);
+        std::string network_create = std::string(network_create_url) + "?ignoreIfExists=" + (ignoreIfExists ? "true" : "false");
+
+        auto request_added = requests.add_request(path, network_create, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+            .method = http_method::GET
+        });
+
+        if(!request_added) {
+            return request_added.error();
+        }
+        request_book.push_back({
+            *request_added, types::ApiType::NetworksCreate
+        });
+
+        return std::nullopt;
+    }
     std::optional<const char*> Podman::images_list(std::optional<types::podman::ImagesListConfig>&& conf) noexcept {
         std::string images_list = std::format(
-            "{}/libpod/images/json",
-            canonical_path()
+            "{}/images/json",
+            BASE_URL_STR
         );
         
         if(conf.has_value()) {
@@ -435,8 +515,8 @@ using namespace CDY::utils;
     }
     std::optional<const char*> Podman::images_exists(zstring_view name) noexcept {
         std::string image_exist_path = std::format(
-            "{}/libpod/images/{}/exists",
-            canonical_path(), name
+            "{}/images/{}/exists",
+            BASE_URL_STR, name
         );
 
         auto request_added = requests.add_request(path, image_exist_path, {
@@ -475,8 +555,8 @@ using namespace CDY::utils;
         );
 
         std::string image_exist_path = std::format(
-            "{}/libpod/images/pull?{}",
-            canonical_path(), query
+            "{}/images/pull?{}",
+            BASE_URL_STR, query
         );
         std::string X_Registry_Auth = (conf.X_Registry_Auth.size() > 0) ? "X-Registry-Auth: " + std::string(conf.X_Registry_Auth.c_str()) : "";
 

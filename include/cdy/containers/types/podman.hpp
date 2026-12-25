@@ -4147,7 +4147,7 @@ constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<LibpodImageSummary>) n
 }
 
 struct LibpodImagesPullReport {
-    std::optional<std::string> error;
+    std::optional<std::string> error_rep;
     std::optional<std::string> id;
     std::optional<std::vector<std::string>> images;
     std::optional<::CDY::container_api::types::podman::ArtifactPullProgress> pullProgress;
@@ -4157,7 +4157,7 @@ struct LibpodImagesPullReport {
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<LibpodImagesPullReport>) noexcept {
     return ::CDY::utils::json_schema{
-        ::CDY::utils::json_field("error", &LibpodImagesPullReport::error),
+        ::CDY::utils::json_field("error", &LibpodImagesPullReport::error_rep),
         ::CDY::utils::json_field("id", &LibpodImagesPullReport::id),
         ::CDY::utils::json_field("images", &LibpodImagesPullReport::images),
         ::CDY::utils::json_field("pullProgress", &LibpodImagesPullReport::pullProgress),
@@ -4254,9 +4254,9 @@ constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<LibpodVersion>) noexce
 struct LibpodInfo {
     std::optional<::CDY::container_api::types::podman::HostInfo> host;
     std::optional<::CDY::container_api::types::podman::Plugins> plugins;
-    // omitted: registries (free-form, error or recursive)
     std::optional<::CDY::container_api::types::podman::StoreInfo> store;
     std::optional<::CDY::container_api::types::podman::LibpodVersion> version;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<LibpodInfo>) noexcept {
     return ::CDY::utils::json_schema{
@@ -6088,6 +6088,7 @@ struct SystemDfReport {
     std::optional<std::vector<::CDY::container_api::types::podman::SystemDfImageReport>> Images;
     std::optional<std::int64_t> ImagesSize;
     std::optional<std::vector<::CDY::container_api::types::podman::SystemDfVolumeReport>> Volumes;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<SystemDfReport>) noexcept {
     return ::CDY::utils::json_schema{

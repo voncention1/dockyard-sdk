@@ -128,7 +128,9 @@ namespace CDY::container_api::details {
             }
             case types::ApiType::Info: {
                 using T = types::podman::SystemInfoLibpod_Response;
-                return to_body<T>(parse<T>(response));
+                return make_body<T>(response, [&]() -> Parsed<T> {
+                    return parse<T>(response);
+                });
             }
             case types::ApiType::Ping: {
                 using T = types::podman::SystemPing_Headers;
@@ -167,6 +169,12 @@ namespace CDY::container_api::details {
                     return body;
                 });
             }
+            case types::ApiType::Df: {
+                using T = types::podman::SystemDataUsage_Response;
+                return make_body<T>(response, [&]() -> Parsed<T> {
+                    return parse<T>(response);
+                });
+            };
             case types::ApiType::UpdateContainer: {
                 using T = types::podman::ContainerUpdateLibpod_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
@@ -184,7 +192,19 @@ namespace CDY::container_api::details {
                 return make_body<T>(response, [&]() -> Parsed<T> {
                     return parse<T>(response);
                 });
-            };
+            }
+            case types::ApiType::NetworksInspect: {
+                using T = types::podman::NetworkInspectLibpod_Response;
+                return make_body<T>(response, [&]() -> Parsed<T> {
+                    return parse<T>(response);
+                });
+            }
+            case types::ApiType::NetworksCreate: {
+                using T = types::podman::NetworkCreateLibpod_Response;
+                return make_body<T>(response, [&]() -> Parsed<T> {
+                    return parse<T>(response);
+                });
+            }
             case types::ApiType::ImagesList: {
                 using T = types::podman::ImageListLibpod_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
@@ -192,7 +212,7 @@ namespace CDY::container_api::details {
                 });
             }
             case types::ApiType::ImagesPull: {
-                using T = types::podman::ImagePullLibpod_Response
+                using T = types::podman::ImagePullLibpod_Response;
                 return make_body<T>(response, [&]() -> Parsed<T> {
                     return parse<T>(response);
                 });
