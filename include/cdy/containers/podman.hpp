@@ -10,13 +10,19 @@ namespace CDY::container_api {
   using request_id = wrapper::request_id;
   using response_type = std::variant<
     types::podman::LibpodVersion,
-    types::podman::ImageExistsLibpod,
+    types::podman::ImageExistLibpod_Response,
     types::podman::ContainerStart_Response,
     types::podman::ContainerCreateLibpod_Response,
-    types::podman::ContainerStop_Resposne,
+    types::podman::ContainerStop_Response,
     types::podman::ContainerDeleteLibpod_Response,
-    types::podman::ContainerExistsLibpod,
-    types::podman::SystemPing_Headers
+    types::podman::ContainerExistsLibpod_Response,
+    types::podman::SystemPing_Headers,
+    types::podman::SystemInfoLibpod_Response,
+    types::podman::ContainerUpdateLibpod_Response,
+    types::podman::ContainerInspectLibpod_Response,
+    types::podman::ContainerWait_Response,
+    types::podman::ImageListLibpod_Response,
+    types::podman::ImagePullLibpod_Response
   >;
   using http_response_raw = wrapper::http_response_raw;
 
@@ -54,24 +60,50 @@ namespace CDY::container_api {
     // Queueing operations only
     std::optional<const char *> version() noexcept;
     std::optional<const char *> _ping() noexcept;
-    std::optional<const char *> containers_create(zstring_view name, types::podman::ContainerCreateLibpod_Request &&) noexcept;
+    std::optional<const char *> info() noexcept;
     
     // Container lifetime
     std::optional<const char*> containers_start(zstring_view name, zstring_view detach_keys="ctrl-p,ctrl-q") noexcept;
     std::optional<const char*> containers_stop(zstring_view name, std::optional<types::podman::StopContainerConfig>&&=std::nullopt) noexcept;
+    
+    // Creation and deletion
+    std::optional<const char *> containers_create(zstring_view name, types::podman::ContainerCreateLibpod_Request &&) noexcept;
     std::optional<const char*> containers_remove(zstring_view name, std::optional<types::podman::RemoveContainerConfig>&&=std::nullopt) noexcept;
+    std::optional<const char*> containers_kill(zstring_view name, zstring_view signal = "SIGKILL") noexcept;
+    
+    // Container configuration and inspections
+    std::optional<const char*> containers_update(zstring_view name,
+        types::podman::ContainerUpdateLibpod_Config&&,
+        types::podman::ContainerUpdateLibpod_Request&&
+    ) noexcept;
+    std::optional<const char*> containers_inspect(zstring_view name, bool display_fs_size=true) noexcept;
 
+    std::optional<const char*> containers_wait(zstring_view name, types::podman::WaitContainerConfig&&) noexcept;
+
+    /* ============= TODO SECTIONS ============= */
+    std::optional<const char*> containers_logs(zstring_view name) noexcept;
+    std::optional<const char*> containers_stats(zstring_view name) noexcept;
+    
+
+    // Networks
+    std::optional<const char*> networks_inspect(zstring_view name) noexcept;
+    std::optional<const char*> networks_create(/* request */) noexcept;
+    
+    /* ========================================== */
+    
     // Containers existence
     std::optional<const char*> containers_exists(zstring_view name) noexcept;
-
+    
     // Images
     std::optional<const char*> images_exists(zstring_view name) noexcept;
+    std::optional<const char*> images_list(std::optional<types::podman::ImagesListConfig>&&=std::nullopt) noexcept;
+    std::optional<const char*> images_pull(types::podman::ImagesPullConfig &&) noexcept;
 
     // Actually driving those requests
     CDY::Expected<std::vector<podman_response>, std::string> run(int timeout = 100) noexcept;
   protected:
     constexpr static inline zstring_view canonical_path() noexcept {
-        static constexpr auto FULL_LIB_PATH =
+        constexpr auto FULL_LIB_PATH =
             join_zstr<HOST.size() + VERSION.size()>({
                 HOST, VERSION
             });
@@ -79,9 +111,9 @@ namespace CDY::container_api {
         return array_as_zsv(FULL_LIB_PATH);
     }
     constexpr static inline zstring_view container_path() noexcept {
-        static constexpr zstring_view containers = "/containers";
+        constexpr zstring_view containers = "/containers";
     
-        static constexpr auto canonical_containers_path =
+        constexpr auto canonical_containers_path =
             join_zstr<BASE_URL_STR.size() + containers.size()>({
                 BASE_URL_STR, "/containers"
             });

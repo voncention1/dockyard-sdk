@@ -54,17 +54,40 @@ using namespace CDY::utils;
 
         return std::nullopt;
     }
+    std::optional<const char *> Podman::info() noexcept {
+        static constexpr zstring_view VERSION_URL_PATH = "/info";
+        static constexpr auto CANONICAL_URL_VERSION = join_zstr<BASE_URL_STR.size() + VERSION_URL_PATH.size()>(
+            {BASE_URL_STR, VERSION_URL_PATH}
+        );
+        auto request_added = requests.add_request(path, array_as_zsv(CANONICAL_URL_VERSION),
+          {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+              .method = http_method::GET,
+          });
+        if (!request_added) {
+          return request_added.error();
+        }
+
+        request_book.push_back({*request_added, types::ApiType::Info});
+
+        return std::nullopt;
+    }
 
     std::optional<const char *> Podman::containers_create(zstring_view name, types::podman::ContainerCreateLibpod_Request &&conf) noexcept {
-        static constexpr zstring_view CREATE_CONTAINER_URL_PATH = "/create";
-        static constexpr auto CANONICAL_URL_CREATE = join_zstr<container_path().size() + CREATE_CONTAINER_URL_PATH.size()>(
-            { container_path(), CREATE_CONTAINER_URL_PATH }
-        );
         auto get_result_dump = json_dump_sparse<types::podman::ContainerCreateLibpod_Request>(std::move(conf));
         if(!get_result_dump) {
             return get_result_dump.error().msg;
         }
-        std::string create_container = std::format("{}?name={}", array_as_zsv(CANONICAL_URL_CREATE), name);
+        std::string create_container = std::format(
+            "{}/create?name={}",
+            container_path(), name
+        );
         auto request_added = requests.add_request(path, create_container, {
             .headers = {
                 {
@@ -150,6 +173,34 @@ using namespace CDY::utils;
         return std::nullopt;
     }
 
+    std::optional<const char*> Podman::containers_kill(zstring_view name, zstring_view signal) noexcept {
+        std::string stop_container = std::format(
+            "{}/{}/kill?signal={}",
+            container_path(),
+            name,
+            signal
+        );
+        auto request_added = requests.add_request(path, stop_container, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+            .method = http_method::POST
+        });
+
+        if(!request_added) {
+            return request_added.error();
+        }
+        request_book.push_back({
+            *request_added, types::ApiType::KillContainer
+        });
+
+        return std::nullopt;
+    }
+
     std::optional<const char*> Podman::containers_exists(zstring_view name) noexcept {
         std::string exist_container = std::format(
             "{}/libpod/containers/{}/exists",
@@ -215,6 +266,173 @@ using namespace CDY::utils;
 
         return std::nullopt;
     }
+    std::optional<const char*> Podman::containers_update(zstring_view name,
+        types::podman::ContainerUpdateLibpod_Config&& config,
+        types::podman::ContainerUpdateLibpod_Request&& request
+    ) noexcept {
+        auto get_result_dump = json_dump_sparse<types::podman::ContainerUpdateLibpod_Request>(std::move(request));
+        if(!get_result_dump) {
+            return get_result_dump.error().msg;
+        }
+        std::string update_container = std::format(
+            "{}/{}/update",
+            container_path(), name
+        );
+        types::podman::ContainerUpdateLibpod_Config req_conf = std::move(config);
+        update_container += std::format(
+            "?restartPolicy={}&restartRetries={}",
+            *requests.escape_query(req_conf.restartPolicy.c_str()),
+            req_conf.restartRetries
+        );
+
+        auto request_added = requests.add_request(path, update_container, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+            .body = strings::str_to_bytes(std::move(*get_result_dump)),
+            .method = http_method::DELETE
+        });
+
+        if(!request_added) {
+            return request_added.error();
+        }
+        request_book.push_back({
+            *request_added, types::ApiType::UpdateContainer
+        });
+
+        return std::nullopt;
+    }
+
+    std::optional<const char*> Podman::containers_inspect(zstring_view name, bool display_fs_size) noexcept {
+        std::string update_container = std::format(
+            "{}/{}/update",
+            container_path(), name
+        );
+        update_container += std::format(
+            "?size={}",
+            display_fs_size
+        );
+
+        auto request_added = requests.add_request(path, update_container, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+            .method = http_method::GET
+        });
+
+        if(!request_added) {
+            return request_added.error();
+        }
+        request_book.push_back({
+            *request_added, types::ApiType::InspectContainer
+        });
+
+        return std::nullopt;
+    }
+    std::optional<const char*> Podman::containers_wait(
+        zstring_view name,
+        types::podman::WaitContainerConfig&& config
+    ) noexcept {
+        std::string wait_container = std::format(
+            "{}/{}/wait",
+            container_path(), name
+        );
+
+        std::string accumulated_condition;
+
+        auto append_condition = [&](bool enabled, std::string_view condition) {
+            if (enabled) {
+                if (!accumulated_condition.empty()) {
+                    accumulated_condition += ",";
+                }
+
+                accumulated_condition += condition;
+            }
+        };
+
+        append_condition(config.configured(), "configured");
+        append_condition(config.created(), "created");
+        append_condition(config.exited(), "exited");
+        append_condition(config.healthy(), "healthy");
+        append_condition(config.initialized(), "initialized");
+        append_condition(config.paused(), "paused");
+        append_condition(config.removing(), "removing");
+        append_condition(config.running(), "running");
+        append_condition(config.stopped(), "stopped");
+        append_condition(config.stopping(), "stopping");
+        append_condition(config.unhealthy(), "unhealthy");
+
+        if (!accumulated_condition.empty()) {
+            wait_container += std::format(
+                "?condition={}&interval={}",
+                accumulated_condition,
+                config.interval
+            );
+        }
+
+        auto request_added = requests.add_request(path, wait_container, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+            .method = http_method::GET
+        });
+
+        if (!request_added) {
+            return request_added.error();
+        }
+
+        request_book.push_back({
+            *request_added,
+            types::ApiType::WaitContainer
+        });
+
+        return std::nullopt;
+    }
+    std::optional<const char*> Podman::images_list(std::optional<types::podman::ImagesListConfig>&& conf) noexcept {
+        std::string images_list = std::format(
+            "{}/libpod/images/json",
+            canonical_path()
+        );
+        
+        if(conf.has_value()) {
+            images_list += std::format(
+                "?all={}&filters={}",
+                conf->all, *requests.escape_query(conf->filters.c_str())
+            );
+        }
+
+        auto request_added = requests.add_request(path, images_list, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }
+            },
+            .method = http_method::GET
+        });
+
+        if(!request_added) {
+            return request_added.error();
+        }
+        request_book.push_back({
+            *request_added, types::ApiType::ImagesList
+        });
+
+        return std::nullopt;
+    }
     std::optional<const char*> Podman::images_exists(zstring_view name) noexcept {
         std::string image_exist_path = std::format(
             "{}/libpod/images/{}/exists",
@@ -237,6 +455,50 @@ using namespace CDY::utils;
         }
         request_book.push_back({
             *request_added, types::ApiType::ImagesExist
+        });
+
+        return std::nullopt;
+    }
+    std::optional<const char*> Podman::images_pull(types::podman::ImagesPullConfig && conf) noexcept {
+        std::string query = std::format(
+            "reference={}&quiet={}&compatMode={}&pullProgress={}&Arch={}&OS={}&Variant={}&policy={}&tlsVerify={}&allTags={}",
+            conf.reference,
+            conf.quiet(),
+            conf.compatMode(),
+            conf.pullProgress(),
+            conf.Arch,
+            conf.Os,
+            conf.Variant,
+            conf.policy,
+            conf.tlsVerify(),
+            conf.allTags()
+        );
+
+        std::string image_exist_path = std::format(
+            "{}/libpod/images/pull?{}",
+            canonical_path(), query
+        );
+        std::string X_Registry_Auth = (conf.X_Registry_Auth.size() > 0) ? "X-Registry-Auth: " + std::string(conf.X_Registry_Auth.c_str()) : "";
+
+        auto request_added = requests.add_request(path, image_exist_path, {
+            .headers = {
+                {
+                    .header = content_type()
+                }, {
+                    .header = accept_type()
+                }, {
+                    .header = strings::str_to_bytes(X_Registry_Auth)
+                }
+            },
+            .method = http_method::POST
+        });
+
+        if(!request_added) {
+            return request_added.error();
+        }
+
+        request_book.push_back({
+            *request_added, types::ApiType::ImagesPull
         });
 
         return std::nullopt;

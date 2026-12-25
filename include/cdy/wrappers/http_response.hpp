@@ -1,6 +1,7 @@
 #ifndef CDY_WRAPPER_CURL_HTTP_RESPONSE_DEFINED
 #define CDY_WRAPPER_CURL_HTTP_RESPONSE_DEFINED
 #include <string>
+#include <utility>
 #include <vector>
 #include <cstddef>
 #include <cstdint>

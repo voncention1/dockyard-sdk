@@ -3669,6 +3669,7 @@ struct InspectContainerData {
     std::optional<bool> UseImageHostname;
     std::optional<bool> UseImageHosts;
     std::optional<std::uint32_t> lockNumber;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<InspectContainerData>) noexcept {
     return ::CDY::utils::json_schema{
@@ -4092,6 +4093,7 @@ constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<LibpodAutoUpdateReport
 struct LibpodContainersRmReport {
     std::optional<std::string> Err;
     std::optional<std::string> Id;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<LibpodContainersRmReport>) noexcept {
     return ::CDY::utils::json_schema{
@@ -4119,6 +4121,7 @@ struct LibpodImageSummary {
     std::optional<std::int64_t> SharedSize;
     std::optional<std::int64_t> Size;
     std::optional<std::int64_t> VirtualSize;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<LibpodImageSummary>) noexcept {
     return ::CDY::utils::json_schema{
@@ -4150,6 +4153,7 @@ struct LibpodImagesPullReport {
     std::optional<::CDY::container_api::types::podman::ArtifactPullProgress> pullProgress;
     std::optional<std::string> status;
     std::optional<std::string> stream;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<LibpodImagesPullReport>) noexcept {
     return ::CDY::utils::json_schema{
@@ -6581,6 +6585,7 @@ constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<ContainerWait_Response
 struct ContainerWait_ResponseBody {
     std::optional<::CDY::container_api::types::podman::ContainerWait_ResponseBody_Error> Error;
     std::optional<std::int64_t> StatusCode;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<ContainerWait_ResponseBody>) noexcept {
     return ::CDY::utils::json_schema{
@@ -6653,6 +6658,7 @@ using ImagePrune_Response = std::vector<::CDY::container_api::types::podman::Ima
 using ImageSearch_Response = std::vector<::CDY::container_api::types::podman::SearchResult>;
 
 struct SystemPing_Headers {
+    std::optional<ErrorModel> error = std::nullopt;
     std::string APIVersion;
     std::string BuildKit_Version;
     std::string CacheControl;
@@ -6810,7 +6816,7 @@ struct StopContainerResponse {
     }
 };
 
-using ContainerStop_Resposne = StopContainerResponse;
+using ContainerStop_Response = StopContainerResponse;
 
 using ContainerExecLibpod_Request = ::CDY::container_api::types::podman::ContainerExecLibpod_RequestBody;
 
@@ -6830,10 +6836,16 @@ using ContainerResizeLibpod_Response = ::CDY::container_api::types::podman::Cont
 
 using ContainerTopLibpod_Response = ::CDY::container_api::types::podman::ContainerTopOKBody;
 
+struct ContainerUpdateLibpod_Config {
+    std::string restartPolicy = "on-failure";
+    int32_t restartRetries = 3;
+};
+
 using ContainerUpdateLibpod_Request = ::CDY::container_api::types::podman::UpdateEntities;
 
 struct ContainerUpdateLibpod_ResponseBody {
     std::optional<std::string> ID;
+    std::optional<ErrorModel> error = std::nullopt;
 };
 constexpr auto _CDY_to_json_schema(::CDY::utils::json_tag<ContainerUpdateLibpod_ResponseBody>) noexcept {
     return ::CDY::utils::json_schema{
@@ -7065,11 +7077,15 @@ struct ImageExistsLibpod {
     bool exists{false};
 };
 
+using ImageExistLibpod_Response = ImageExistsLibpod;
+
 struct ContainerExistsLibpod {
     std::string container_name;
     std::optional<ErrorModel> error = std::nullopt;
     bool exists{false};
 };
+
+using ContainerExistsLibpod_Response = ContainerExistsLibpod;
 
 struct StopContainerConfig {
     int timeout{10};
@@ -7131,6 +7147,231 @@ struct RemoveContainerConfig {
         return (flags_bitmask & config_delete_volumes_mask) != 0;
     }
     
+};
+
+struct WaitContainerConfig {
+    static constexpr uint16_t condition_configured  = 1 << 0;
+    static constexpr uint16_t condition_created     = 1 << 1;
+    static constexpr uint16_t condition_exited      = 1 << 2;
+    static constexpr uint16_t condition_healthy     = 1 << 3;
+    static constexpr uint16_t condition_initialized = 1 << 4;
+    static constexpr uint16_t condition_paused      = 1 << 5;
+    static constexpr uint16_t condition_removing    = 1 << 6;
+    static constexpr uint16_t condition_running     = 1 << 7;
+    static constexpr uint16_t condition_stopped     = 1 << 8;
+    static constexpr uint16_t condition_stopping    = 1 << 9;
+    static constexpr uint16_t condition_unhealthy   = 1 << 10;
+
+    zstring_view interval = "250ms";
+    uint16_t flags_bitmask = 0;
+
+private:
+    inline WaitContainerConfig& set_flag(uint16_t flag, bool enabled) noexcept {
+        if (enabled)
+            flags_bitmask |= flag;
+        else
+            flags_bitmask &= static_cast<uint16_t>(~flag);
+
+        return *this;
+    }
+    [[nodiscard]] inline bool has_flag(uint16_t flag) const noexcept {
+        return (flags_bitmask & flag) != 0;
+    }
+public:
+    inline WaitContainerConfig& set_configured(bool enabled = true) noexcept {
+        return set_flag(condition_configured, enabled);
+    }
+
+    inline WaitContainerConfig& set_created(bool enabled = true) noexcept {
+        return set_flag(condition_created, enabled);
+    }
+
+    inline WaitContainerConfig& set_exited(bool enabled = true) noexcept {
+        return set_flag(condition_exited, enabled);
+    }
+
+    inline WaitContainerConfig& set_healthy(bool enabled = true) noexcept {
+        return set_flag(condition_healthy, enabled);
+    }
+
+    inline WaitContainerConfig& set_initialized(bool enabled = true) noexcept {
+        return set_flag(condition_initialized, enabled);
+    }
+
+    inline WaitContainerConfig& set_paused(bool enabled = true) noexcept {
+        return set_flag(condition_paused, enabled);
+    }
+
+    inline WaitContainerConfig& set_removing(bool enabled = true) noexcept {
+        return set_flag(condition_removing, enabled);
+    }
+
+    inline WaitContainerConfig& set_running(bool enabled = true) noexcept {
+        return set_flag(condition_running, enabled);
+    }
+
+    inline WaitContainerConfig& set_stopped(bool enabled = true) noexcept {
+        return set_flag(condition_stopped, enabled);
+    }
+
+    inline WaitContainerConfig& set_stopping(bool enabled = true) noexcept {
+        return set_flag(condition_stopping, enabled);
+    }
+
+    inline WaitContainerConfig& set_unhealthy(bool enabled = true) noexcept {
+        return set_flag(condition_unhealthy, enabled);
+    }
+    [[nodiscard]] inline bool configured() const noexcept {
+        return has_flag(condition_configured);
+    }
+
+    [[nodiscard]] inline bool created() const noexcept {
+        return has_flag(condition_created);
+    }
+
+    [[nodiscard]] inline bool exited() const noexcept {
+        return has_flag(condition_exited);
+    }
+
+    [[nodiscard]] inline bool healthy() const noexcept {
+        return has_flag(condition_healthy);
+    }
+
+    [[nodiscard]] inline bool initialized() const noexcept {
+        return has_flag(condition_initialized);
+    }
+
+    [[nodiscard]] inline bool paused() const noexcept {
+        return has_flag(condition_paused);
+    }
+
+    [[nodiscard]] inline bool removing() const noexcept {
+        return has_flag(condition_removing);
+    }
+
+    [[nodiscard]] inline bool running() const noexcept {
+        return has_flag(condition_running);
+    }
+
+    [[nodiscard]] inline bool stopped() const noexcept {
+        return has_flag(condition_stopped);
+    }
+
+    [[nodiscard]] inline bool stopping() const noexcept {
+        return has_flag(condition_stopping);
+    }
+
+    [[nodiscard]] inline bool unhealthy() const noexcept {
+        return has_flag(condition_unhealthy);
+    }
+};
+
+struct ImagesListConfig {
+    zstring_view filters;
+    bool all = false;
+};
+
+struct ImagesPullConfig {
+    static constexpr uint8_t pull_config_quiet = static_cast<uint8_t>(1 << 0);
+    static constexpr uint8_t pull_config_compatMode = static_cast<uint8_t>(1 << 1);
+    static constexpr uint8_t pull_config_pullProgress = static_cast<uint8_t>(1 << 2);
+    static constexpr uint8_t pull_config_tlsVerify = static_cast<uint8_t>(1 << 3);
+    static constexpr uint8_t pull_config_allTags = static_cast<uint8_t>(1 << 4);
+    zstring_view reference;
+    zstring_view X_Registry_Auth;
+    zstring_view Variant, Os, Arch;
+    zstring_view policy;
+    uint8_t flags_bitmask = 0;
+    // Setters
+    ImagesPullConfig& set_quiet(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~pull_config_quiet) | (value ? pull_config_quiet : 0);
+        return *this;
+    }
+
+    ImagesPullConfig& set_compatMode(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~pull_config_compatMode) | (value ? pull_config_compatMode : 0);
+        return *this;
+    }
+
+    ImagesPullConfig& set_pullProgress(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~pull_config_pullProgress) | (value ? pull_config_pullProgress : 0);
+        return *this;
+    }
+
+    ImagesPullConfig& set_tlsVerify(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~pull_config_tlsVerify) | (value ? pull_config_tlsVerify : 0);
+        return *this;
+    }
+
+    ImagesPullConfig& set_allTags(bool value = true) {
+        flags_bitmask = (flags_bitmask & ~pull_config_allTags) | (value ? pull_config_allTags : 0);
+        return *this;
+    }
+
+    // Getters
+    bool quiet() const {
+        return flags_bitmask & pull_config_quiet;
+    }
+
+    bool compatMode() const {
+        return flags_bitmask & pull_config_compatMode;
+    }
+
+    bool pullProgress() const {
+        return flags_bitmask & pull_config_pullProgress;
+    }
+
+    bool tlsVerify() const {
+        return flags_bitmask & pull_config_tlsVerify;
+    }
+
+    bool allTags() const {
+        return flags_bitmask & pull_config_allTags;
+    }
+};
+
+struct ContainersAttachConfig {
+    constexpr static uint8_t config_attach_stream = 1 << 0;
+    constexpr static uint8_t config_attach_logs   = 1 << 1;
+    constexpr static uint8_t config_attach_stdout = 1 << 2;
+    constexpr static uint8_t config_attach_stderr = 1 << 3;
+    constexpr static uint8_t config_attach_stdin  = 1 << 4;
+
+    zstring_view detachKeys;
+    uint8_t flags_bitmask = config_attach_stream;
+
+    // Setters
+    ContainersAttachConfig& set_stream(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~config_attach_stream) | (value ? config_attach_stream : 0);
+        return *this;
+    }
+
+    ContainersAttachConfig& set_logs(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~config_attach_logs) | (value ? config_attach_logs : 0);
+        return *this;
+    }
+
+    ContainersAttachConfig& set_stdout(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~config_attach_stdout) | (value ? config_attach_stdout : 0);
+        return *this;
+    }
+
+    ContainersAttachConfig& set_stderr(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~config_attach_stderr) | (value ? config_attach_stderr : 0);
+        return *this;
+    }
+
+    ContainersAttachConfig& set_stdin(bool value = true) noexcept {
+        flags_bitmask = (flags_bitmask & ~config_attach_stdin) | (value ? config_attach_stdin : 0);
+        return *this;
+    }
+
+    // Getters
+    bool stream() const noexcept { return flags_bitmask & config_attach_stream; }
+    bool logs() const noexcept { return flags_bitmask & config_attach_logs; }
+    bool stdout() const noexcept { return flags_bitmask & config_attach_stdout; }
+    bool stderr() const noexcept { return flags_bitmask & config_attach_stderr; }
+    bool stdin() const noexcept { return flags_bitmask & config_attach_stdin; }
 };
 
 } /* namespace CDY::container_api::types::podman */

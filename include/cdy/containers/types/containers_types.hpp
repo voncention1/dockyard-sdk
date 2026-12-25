@@ -8,12 +8,20 @@ namespace CDY::container_api::types {
     enum class ApiType : uint16_t {
         Version,
         Ping,
+        Info,
         CreateContainer,
         StartContainer,
         StopContainer,
         ExistContainer,
+        KillContainer,
         RemoveContainer,
+        UpdateContainer,
+        InspectContainer,
+        WaitContainer,
+        AttachContainer,
+        ImagesList,
         ImagesExist,
+        ImagesPull,
         Undefined
     };
 }
