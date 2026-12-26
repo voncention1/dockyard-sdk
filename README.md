@@ -179,3 +179,10 @@ Feel free to open an issue or submit a pull request.
 # License
 
 The project is licensed under MIT License. For more information, see LICENSE file.
+
+## Acknowledgements
+- [libcurl](https://curl.se/) — Requests handling
+- [yyjson](https://github.com/ibireme/yyjson) — JSON parser
+- [ankerl/unordered_dense](https://github.com/martinus/unordered_dense) — Better unordered_map
+#### Development libraries
+- [googletest](https://github.com/google/googletest) — Testing suite
